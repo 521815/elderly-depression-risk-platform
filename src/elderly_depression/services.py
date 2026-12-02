@@ -76,6 +76,9 @@ MODMA_TRANSFER_COMPARISONS = (
 MODMA_TRANSFER_META = MODMA_TRANSFER_DIR / "modma_to_mpdd_meta.json"
 MODEL_REPORT = OUTPUT_DIR / "tabular_model_report.csv"
 IMBALANCE_REPORT = OUTPUT_DIR / "imbalance_comparison.csv"
+CHARLS_WAVE5_IMBALANCE_REPORT = (
+    OUTPUT_DIR / "charls_wave5_imbalance" / "summary.csv"
+)
 IMBALANCE_PAPER_REPORT = OUTPUT_DIR / "imbalance_paper_report.csv"
 MULTIMODAL_REPORT = OUTPUT_DIR / "multimodal_report.csv"
 MULTIMODAL_SUBJECT_REPORT = OUTPUT_DIR / "multimodal_subject_report.csv"

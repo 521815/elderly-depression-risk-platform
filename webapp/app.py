@@ -6556,6 +6556,32 @@ def render_charls() -> None:
             "平均共病数",
             f"{wave5_summary['mean_comorbidity']:.1f}",
         )
+        wave5_imbalance = backend.load_csv(
+            backend.CHARLS_WAVE5_IMBALANCE_REPORT
+        )
+        if wave5_imbalance is not None and not wave5_imbalance.empty:
+            st.markdown("##### 合并后的不平衡处理对照")
+            display_wave5_imbalance = chinese_imbalance_report(
+                wave5_imbalance
+            )
+            st.dataframe(
+                display_wave5_imbalance[
+                    [
+                        column
+                        for column in [
+                            "采样方法",
+                            "曲线下面积",
+                            "PR-AUC",
+                            "F1 分数",
+                            "平衡准确率",
+                            "Brier 分数",
+                        ]
+                        if column in display_wave5_imbalance.columns
+                    ]
+                ],
+                width="stretch",
+                hide_index=True,
+            )
     elif wave5_summary.get("raw_ready"):
         st.info("已找到本机 2020 年官方清洗数据，可以构建第五轮标准表。")
     else:
