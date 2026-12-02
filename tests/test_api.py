@@ -81,6 +81,16 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(resp.json["data_signature"])
         self.assertTrue(resp.json["backend_started_at"])
 
+    def test_charls_wave6_summary_endpoint(self):
+        resp = self.client.get(
+            "/api/charls/wave6/summary",
+            headers=self.admin_headers,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("docs_ready", resp.json)
+        self.assertIn("raw_ready", resp.json)
+        self.assertIn("ready", resp.json)
+
     @staticmethod
     def _solve(question: str) -> int:
         parts = question.split()

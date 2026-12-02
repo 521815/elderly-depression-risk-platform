@@ -48,6 +48,8 @@ streamlit run webapp/app.py
 - 后台任务支持 `cmdc_train`、`cmdc_advanced`、`cmdc_holdout`、`modma_audit`、`modma_audio` 和 `modma_transfer`，长分析不再阻塞同步 API
 - `GET /api/charls/summary`：CHARLS 标准表概览
 - `POST /api/charls/build`：构建 CHARLS 标准表
+- `GET /api/charls/wave6/summary`：CHARLS 第六轮文档、原始数据与标准表状态
+- `POST /api/charls/wave6/build`：从 2021-2023 官方 Stata 模块构建第六轮标准表，并可选合并旧波次
 - `POST /api/charls/train`：训练表格基线，body 为 `{"resample_method": "smote"}`
 - `POST /api/charls/train_temporal`：时间外验证，前波次训练、后波次验证，body 为 `{"resample_method": "smote_tomek"}`
 - `GET /api/charls/temporal_report`：读取时间外验证报告
@@ -169,6 +171,8 @@ Agent 支持两种模式：
 后期拿到正式数据时，直接替换/生成以下文件即可，无需改前端：
 
 - `data/charls_standardized.csv`：CHARLS 标准表
+- `data/charls_wave6_standardized.csv`：CHARLS 第六轮 2021-2023 受试者级标准表
+- `data/charls_standardized_with_wave6.csv`：旧波次与第六轮合并表，不自动替换主训练表
 - `data/mpdd_features.csv`：MPDD 合并特征表
 - `data/mpdd_features_uploaded.csv`：前端上传的 MPDD 临时文件
 - `data/cmdc_features.csv`：CMDC 去标识化受试者级特征表，权限 `0600`

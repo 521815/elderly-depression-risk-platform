@@ -18,6 +18,9 @@ from elderly_depression import records as _local_records
 API_BASE = os.getenv("BACKEND_URL", "http://127.0.0.1:8001")
 
 CHARLS_CSV = _local.CHARLS_CSV
+CHARLS_WAVE6_CSV = _local.CHARLS_WAVE6_CSV
+CHARLS_WAVE6_RAW_ROOT = _local.CHARLS_WAVE6_RAW_ROOT
+CHARLS_WAVE6_DOCS_DIR = _local.CHARLS_WAVE6_DOCS_DIR
 MPDD_CSV = _local.MPDD_CSV
 MPDD_UPLOAD_CSV = _local.MPDD_UPLOAD_CSV
 MPDD_UTTERANCE_CSV = _local.MPDD_UTTERANCE_CSV
@@ -67,6 +70,30 @@ def get_auth_token() -> str | None:
 def _can_use_local_fallback() -> bool:
     """Never bypass backend authorization once a login session exists."""
     return not _AUTH_TOKEN
+
+
+def charls_wave6_exists() -> bool:
+    return _local.charls_wave6_exists()
+
+
+def charls_wave6_raw_exists() -> bool:
+    return _local.charls_wave6_raw_exists()
+
+
+def charls_wave6_docs_ready() -> bool:
+    return _local.charls_wave6_docs_ready()
+
+
+def charls_wave6_summary() -> dict:
+    data = _api("GET", "/api/charls/wave6/summary")
+    return data if isinstance(data, dict) else _local.charls_wave6_summary()
+
+
+def build_charls_wave6_dataset():
+    data = _api("POST", "/api/charls/wave6/build")
+    if isinstance(data, dict):
+        return data
+    return _local.charls_wave6_summary() if _local.charls_wave6_exists() else None
 
 
 def _api(method: str, path: str, **kwargs):

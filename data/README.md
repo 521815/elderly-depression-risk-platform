@@ -4,6 +4,14 @@
 
 脚本 `scripts/01_build_charls_dataset.py` 会读取本机已有的 Harmonized CHARLS 数据，并在 `data/charls_standardized.csv` 输出标准表格。
 
+第六轮（2021-2023，发布版本 `20261110`）使用独立的官方年度数据包。用户手册、问卷和编码册已下载到 `data/charls/wave6/docs/`；原始 Stata 数据需要 CHARLS 学术账号登录后放入 `data/charls/wave6/raw/{2021,2022,2023}/`，再运行：
+
+```bash
+PYTHONPATH=src /opt/anaconda3/bin/python scripts/65_build_charls_wave6.py --merge-existing
+```
+
+三年数据统一标记为 `wave=6`，不会当作三个独立历史波次重复训练。完整字段映射与合规要求见 `docs/28_CHARLS第六轮接入说明.md`。
+
 ## MPDD
 
 MPDD 数据经官方 MPDD Dataset License Agreement 申请获得，仅限学术研究使用，禁止商业用途与任何形式的再分发。官方申请入口与完整协议见 `docs/07_MPDD数据使用合规.md`。

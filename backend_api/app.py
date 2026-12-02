@@ -570,6 +570,17 @@ def charls_build():
     return jsonify(services.charls_summary())
 
 
+@app.get("/api/charls/wave6/summary")
+def charls_wave6_summary():
+    return jsonify(services.charls_wave6_summary())
+
+
+@app.post("/api/charls/wave6/build")
+def charls_wave6_build():
+    services.build_charls_wave6_dataset()
+    return jsonify(services.charls_wave6_summary())
+
+
 @app.post("/api/charls/train")
 def charls_train():
     payload = request.get_json(silent=True) or {}

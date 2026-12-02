@@ -27,6 +27,10 @@ from .data.feature_cache import load_parquet_features
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data"
 CHARLS_CSV = DATA_DIR / "charls_standardized.csv"
+CHARLS_WAVE6_RAW_ROOT = DATA_DIR / "charls" / "wave6" / "raw"
+CHARLS_WAVE6_DOCS_DIR = DATA_DIR / "charls" / "wave6" / "docs"
+CHARLS_WAVE6_CSV = DATA_DIR / "charls_wave6_standardized.csv"
+CHARLS_WAVE6_COMBINED_CSV = DATA_DIR / "charls_standardized_with_wave6.csv"
 MPDD_CSV = DATA_DIR / "mpdd_features.csv"
 MPDD_UPLOAD_CSV = DATA_DIR / "mpdd_features_uploaded.csv"
 MPDD_UTTERANCE_CSV = DATA_DIR / "mpdd_utterance_features.csv"
@@ -119,6 +123,36 @@ _ARTIFACT_HASH_CACHE: dict[tuple[str, int, int], str] = {}
 
 def charls_exists() -> bool:
     return CHARLS_CSV.exists()
+
+
+def charls_wave6_exists() -> bool:
+    return CHARLS_WAVE6_CSV.exists()
+
+
+def charls_wave6_raw_exists() -> bool:
+    if not CHARLS_WAVE6_RAW_ROOT.exists():
+        return False
+    for year in ("2021", "2022", "2023"):
+        year_root = CHARLS_WAVE6_RAW_ROOT / year
+        if (
+            year_root.exists()
+            and any(path.suffix.lower() == ".dta" for path in year_root.rglob("*"))
+        ):
+            return True
+    return False
+
+
+def charls_wave6_docs_ready() -> bool:
+    expected = {
+        "CHARLS_W6_User_Guide_cn.pdf",
+        "CHARLS_W6_Questionnaire_2021_cn.pdf",
+        "CHARLS_W6_Questionnaire_2022_cn.pdf",
+        "CHARLS_W6_Questionnaire_2023_cn.pdf",
+        "CHARLS_W6_CodeBook_2021.pdf",
+        "CHARLS_W6_CodeBook_2022.pdf",
+        "CHARLS_W6_CodeBook_2023.pdf",
+    }
+    return all((CHARLS_WAVE6_DOCS_DIR / name).exists() for name in expected)
 
 
 def mpdd_exists() -> bool:
@@ -533,6 +567,22 @@ def build_charls_dataset() -> pd.DataFrame:
     from .data.charls import build_standardized
 
     return build_standardized(output_path=CHARLS_CSV)
+
+
+def build_charls_wave6_dataset() -> pd.DataFrame:
+    from .data.charls import build_wave6_standardized, merge_standardized_waves
+
+    wave6 = build_wave6_standardized(
+        raw_root=CHARLS_WAVE6_RAW_ROOT,
+        output_path=CHARLS_WAVE6_CSV,
+    )
+    if CHARLS_CSV.exists():
+        merge_standardized_waves(
+            existing_path=CHARLS_CSV,
+            wave6=wave6,
+            output_path=CHARLS_WAVE6_COMBINED_CSV,
+        )
+    return wave6
 
 
 def build_mpdd_dataset() -> pd.DataFrame:
@@ -1470,6 +1520,9 @@ def status() -> dict:
     return {
         "service": "elderly-depression-backend",
         "charls_ready": charls_exists(),
+        "charls_wave6_ready": charls_wave6_exists(),
+        "charls_wave6_raw_ready": charls_wave6_raw_exists(),
+        "charls_wave6_docs_ready": charls_wave6_docs_ready(),
         "mpdd_ready": mpdd_exists(),
         "cmdc_ready": cmdc_exists(),
         "cmdc_benchmark_ready": CMDC_REPORT.exists(),
@@ -1522,6 +1575,32 @@ def charls_summary() -> dict:
         "mean_age": float(df["age"].mean()),
         "mean_comorbidity": float(df["comorbidity_count"].mean()),
         "chronic_prevalence": {c: float(df[c].mean()) for c in chronic_cols},
+    }
+
+
+def charls_wave6_summary() -> dict:
+    if not charls_wave6_exists():
+        return {
+            "ready": False,
+            "raw_ready": charls_wave6_raw_exists(),
+            "docs_ready": charls_wave6_docs_ready(),
+        }
+    df = pd.read_csv(CHARLS_WAVE6_CSV)
+    chronic_cols = [column for column in df.columns if column.startswith("chronic_")]
+    return {
+        "ready": True,
+        "raw_ready": charls_wave6_raw_exists(),
+        "docs_ready": charls_wave6_docs_ready(),
+        "rows": int(len(df)),
+        "columns": int(len(df.columns)),
+        "positive_rate": float(df["depression"].mean()),
+        "mean_age": float(df["age"].mean()),
+        "mean_comorbidity": float(df["comorbidity_count"].mean()),
+        "source_years": [2021, 2022, 2023],
+        "chronic_prevalence": {
+            column: float(df[column].mean())
+            for column in chronic_cols
+        },
     }
 
 

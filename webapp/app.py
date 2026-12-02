@@ -6530,6 +6530,41 @@ def render_charls() -> None:
     cols[3].metric("平均年龄", f"{df['age'].mean():.1f} 岁")
     cols[4].metric("平均共病数", f"{df['comorbidity_count'].mean():.1f}")
 
+    st.markdown("#### CHARLS 第六轮（2021-2023）")
+    wave6_summary = backend.charls_wave6_summary()
+    if wave6_summary.get("ready"):
+        wave6_cols = st.columns(4)
+        wave6_cols[0].metric("第六轮样本", f"{wave6_summary['rows']:,}")
+        wave6_cols[1].metric(
+            "抑郁量表高风险率",
+            f"{wave6_summary['positive_rate']:.1%}",
+        )
+        wave6_cols[2].metric("平均年龄", f"{wave6_summary['mean_age']:.1f} 岁")
+        wave6_cols[3].metric(
+            "覆盖年份",
+            " / ".join(str(year) for year in wave6_summary["source_years"]),
+        )
+        wave6_df = load_charls_wave6_cached()
+        st.dataframe(
+            wave6_df.head(20),
+            width="stretch",
+            hide_index=True,
+        )
+    elif wave6_summary.get("docs_ready"):
+        st.info(
+            "第六轮用户手册、问卷和编码册已下载并通过官网 MD5 校验。"
+            "原始 Stata 数据受学术账号权限保护，登录后放入 "
+            "`data/charls/wave6/raw/2021`、`2022`、`2023` 即可构建。"
+        )
+    else:
+        st.caption("尚未准备 CHARLS 第六轮公开文档与原始数据。")
+    if backend.charls_wave6_raw_exists():
+        if st.button("构建 CHARLS 第六轮标准表", type="primary"):
+            with st.spinner("正在合并 2021-2023 三年文件并计算 CESD-10..."):
+                backend.build_charls_wave6_dataset()
+                st.cache_data.clear()
+            st.rerun()
+
     plot_col, prev_col = st.columns(2, gap="large")
     with plot_col:
         fig_age = px.histogram(
@@ -6728,6 +6763,11 @@ def render_charls() -> None:
 @st.cache_data(show_spinner=False)
 def load_charls_cached() -> pd.DataFrame:
     return backend.load_charls()
+
+
+@st.cache_data(show_spinner=False)
+def load_charls_wave6_cached() -> pd.DataFrame:
+    return pd.read_csv(backend.CHARLS_WAVE6_CSV)
 
 
 def render_imbalance() -> None:
