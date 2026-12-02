@@ -18,6 +18,8 @@ from elderly_depression import records as _local_records
 API_BASE = os.getenv("BACKEND_URL", "http://127.0.0.1:8001")
 
 CHARLS_CSV = _local.CHARLS_CSV
+CHARLS_WAVE5_CSV = _local.CHARLS_WAVE5_CSV
+CHARLS_WAVE5_RAW_ROOT = _local.CHARLS_WAVE5_RAW_ROOT
 CHARLS_WAVE6_CSV = _local.CHARLS_WAVE6_CSV
 CHARLS_WAVE6_RAW_ROOT = _local.CHARLS_WAVE6_RAW_ROOT
 CHARLS_WAVE6_DOCS_DIR = _local.CHARLS_WAVE6_DOCS_DIR
@@ -74,6 +76,26 @@ def _can_use_local_fallback() -> bool:
 
 def charls_wave6_exists() -> bool:
     return _local.charls_wave6_exists()
+
+
+def charls_wave5_exists() -> bool:
+    return _local.charls_wave5_exists()
+
+
+def charls_wave5_raw_exists() -> bool:
+    return _local.charls_wave5_raw_exists()
+
+
+def charls_wave5_summary() -> dict:
+    data = _api("GET", "/api/charls/wave5/summary")
+    return data if isinstance(data, dict) else _local.charls_wave5_summary()
+
+
+def build_charls_wave5_dataset():
+    data = _api("POST", "/api/charls/wave5/build")
+    if isinstance(data, dict):
+        return data
+    return _local.charls_wave5_summary() if _local.charls_wave5_exists() else None
 
 
 def charls_wave6_raw_exists() -> bool:

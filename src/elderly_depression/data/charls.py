@@ -88,6 +88,37 @@ W6_CESD_ITEMS = {
 W6_ADL_ITEMS = ["db001", "db003", "db005", "db007", "db009", "db011"]
 W6_IADL_ITEMS = ["db012", "db014", "db016", "db018", "db020", "db022"]
 
+W5_CHRONIC_SOURCES = {
+    "chronic_hibpe": "da003_1_",
+    "chronic_dyslipe": "da003_2_",
+    "chronic_diabe": "da003_3_",
+    "chronic_cancre": "da003_4_",
+    "chronic_lunge": "da003_5_",
+    "chronic_livere": "da003_6_",
+    "chronic_hearte": "da003_7_",
+    "chronic_stroke": "da003_8_",
+    "chronic_kidneye": "da003_9_",
+    "chronic_digeste": "da003_10_",
+    "chronic_psyche": "da003_11_",
+    "chronic_memrye": "da003_12_",
+    "chronic_parkinsone": "da003_13_",
+    "chronic_arthre": "da003_14_",
+    "chronic_asthmae": "da003_15_",
+}
+
+W5_CESD_ITEMS = {
+    "dc016": False,
+    "dc017": False,
+    "dc018": False,
+    "dc019": False,
+    "dc020": True,
+    "dc021": False,
+    "dc022": False,
+    "dc023": True,
+    "dc024": False,
+    "dc025": False,
+}
+
 
 def find_harmonized_dta(charls_root: Path | str) -> Path:
     root = Path(charls_root)
@@ -213,17 +244,219 @@ def _count_difficulty_columns(
     return values.where(valid).gt(1).sum(axis=1, min_count=1).astype(float)
 
 
-def _derive_wave6_cesd(frame: pd.DataFrame) -> pd.Series:
-    missing = [column for column in W6_CESD_ITEMS if column not in frame.columns]
+def _derive_cesd(
+    frame: pd.DataFrame,
+    item_map: dict[str, bool],
+    dataset_name: str,
+) -> pd.Series:
+    missing = [column for column in item_map if column not in frame.columns]
     if missing:
-        raise ValueError(f"Cognition_Depression 缺少 CESD-10 字段：{missing}")
+        raise ValueError(f"{dataset_name} 缺少 CESD-10 字段：{missing}")
     scored = pd.DataFrame(index=frame.index)
-    for column, reversed_item in W6_CESD_ITEMS.items():
+    for column, reversed_item in item_map.items():
         values = pd.to_numeric(frame[column], errors="coerce")
         values = values.where(values.between(1, 4))
         scored[column] = 4 - values if reversed_item else values - 1
     total = scored.sum(axis=1, min_count=len(scored.columns))
     return total.where(scored.notna().all(axis=1))
+
+
+def _derive_wave6_cesd(frame: pd.DataFrame) -> pd.Series:
+    return _derive_cesd(
+        frame,
+        W6_CESD_ITEMS,
+        "Cognition_Depression",
+    )
+
+
+def standardize_wave5_survey(
+    year_root: Path | str,
+    *,
+    survey_year: int = 2020,
+) -> pd.DataFrame:
+    """Read the cleaned CHARLS 2020 annual package into the local schema."""
+    root = Path(year_root)
+    demographics_path = _find_stata_module(root, "clean_Demographic_Background")
+    health_path = _find_stata_module(root, "clean_Health_Status_and_Functioning")
+    if not all((demographics_path, health_path)):
+        raise FileNotFoundError(
+            f"{root} 缺少 Wave 5 Demographic 或 Health 清洗文件"
+        )
+
+    demographics = _read_stata_columns(
+        demographics_path,
+        ["id", "xrage", "xrgender", "zredu"],
+    )
+    recall_columns = [f"dc012_s{index}" for index in range(1, 11)]
+    delayed_columns = [f"dc028_s{index}" for index in range(1, 11)]
+    serial_columns = [
+        "dc007_1_1",
+        "dc007_2_1",
+        "dc007_3_1",
+        "dc007_4_1",
+        "dc007_5_1",
+    ]
+    health = _read_stata_columns(
+        health_path,
+        [
+            "id",
+            "da001",
+            "da030",
+            "da032_1_",
+            "da032_2_",
+            "da032_3_",
+            "da046",
+            "da047",
+            "da051",
+            "db001",
+            "db003",
+            "db005",
+            "db007",
+            "db009",
+            "db011",
+            "db012",
+            "db014",
+            "db016",
+            "db018",
+            "db020",
+            "db022",
+            "dc006",
+            *W5_CESD_ITEMS,
+            *recall_columns,
+            *delayed_columns,
+            *serial_columns,
+            *W5_CHRONIC_SOURCES.values(),
+            *(f"da002_{index}_" for index in range(1, 16)),
+        ],
+    )
+    frame = demographics.merge(health, on="id", how="inner")
+    frame = frame.rename(
+        columns={
+            "xrage": "age",
+            "xrgender": "gender",
+            "zredu": "education",
+            "da001": "self_rated_health",
+            "da030": "sleep_hours",
+            "da032_1_": "vigorous_activity",
+            "da032_2_": "moderate_activity",
+            "da032_3_": "light_activity",
+            "dc006": "self_memory",
+        }
+    )
+
+    frame["age"] = pd.to_numeric(frame["age"], errors="coerce")
+    frame.loc[frame["age"] <= 0, "age"] = np.nan
+    for column in [
+        "gender",
+        "education",
+        "self_rated_health",
+        "sleep_hours",
+        "self_memory",
+    ]:
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    frame["marital_status"] = np.nan
+    for column in ["vigorous_activity", "moderate_activity", "light_activity"]:
+        values = pd.to_numeric(frame[column], errors="coerce")
+        frame[column] = values.map({1: 1, 2: 0})
+
+    for output_column, source_column in W5_CHRONIC_SOURCES.items():
+        current = pd.to_numeric(frame[source_column], errors="coerce")
+        suffix = source_column.removeprefix("da003_").removesuffix("_")
+        prior = pd.to_numeric(frame[f"da002_{suffix}_"], errors="coerce")
+        frame[output_column] = np.select(
+            [
+                current.eq(1) | prior.isin([1, 2, 3]),
+                current.eq(2) & ~prior.isin([1, 2, 3]),
+            ],
+            [1.0, 0.0],
+            default=np.nan,
+        )
+        frame = frame.drop(columns=[source_column])
+    frame = frame.drop(
+        columns=[
+            f"da002_{index}_"
+            for index in range(1, 16)
+            if f"da002_{index}_" in frame
+        ]
+    )
+    frame["chronic_brain_atrophye"] = np.nan
+    chronic_columns = [
+        *(f"chronic_{field}" for field in CHRONIC_FIELDS),
+        "chronic_brain_atrophye",
+        "chronic_parkinsone",
+    ]
+    frame["comorbidity_count"] = frame[chronic_columns].eq(1).sum(
+        axis=1,
+        min_count=1,
+    )
+
+    frame["adl_score"] = _count_difficulty_columns(frame, W6_ADL_ITEMS)
+    frame["iadl_score"] = _count_difficulty_columns(frame, W6_IADL_ITEMS)
+    frame["mobility_score"] = np.nan
+    frame = frame.drop(
+        columns=[
+            column
+            for column in [*W6_ADL_ITEMS, *W6_IADL_ITEMS]
+            if column in frame
+        ]
+    )
+
+    ever_smoked = pd.to_numeric(frame["da046"], errors="coerce")
+    current_smoker = pd.to_numeric(frame["da047"], errors="coerce")
+    frame["smoker"] = current_smoker.map({1: 1, 2: 0, 3: 0})
+    frame.loc[frame["smoker"].isna() & ever_smoked.eq(1), "smoker"] = 1
+    frame.loc[frame["smoker"].isna() & ever_smoked.eq(2), "smoker"] = 0
+    frame["drinker"] = pd.to_numeric(frame["da051"], errors="coerce").map(
+        {1: 1, 2: 1, 3: 0}
+    )
+    frame = frame.drop(columns=["da046", "da047", "da051"])
+
+    frame["immediate_recall"] = _count_positive_columns(frame, recall_columns)
+    frame["delayed_recall"] = _count_positive_columns(frame, delayed_columns)
+    serial_values = frame[serial_columns].apply(pd.to_numeric, errors="coerce")
+    comparisons = pd.DataFrame(
+        {
+            column: serial_values[column].eq(value)
+            for column, value in zip(serial_columns, [93, 86, 79, 72, 65])
+        },
+        index=frame.index,
+    )
+    frame["serial7"] = comparisons.sum(axis=1, min_count=1)
+    frame = frame.drop(
+        columns=[*recall_columns, *delayed_columns, *serial_columns]
+    )
+
+    frame["cesd_score"] = _derive_cesd(
+        frame,
+        W5_CESD_ITEMS,
+        "CHARLS 2020 Health_Status_and_Functioning",
+    )
+    frame["depression"] = (frame["cesd_score"] >= CESD_THRESHOLD).astype(float)
+    frame.loc[frame["cesd_score"].isna(), "depression"] = np.nan
+    frame = frame.drop(columns=list(W5_CESD_ITEMS))
+    frame["wave"] = 5
+    frame["source_year"] = int(survey_year)
+    return frame
+
+
+def build_wave5_standardized(
+    raw_root: Path | str,
+    output_path: Path | str | None = None,
+    min_age: int = MIN_AGE,
+) -> pd.DataFrame:
+    frame = standardize_wave5_survey(raw_root, survey_year=2020)
+    frame = frame[
+        frame["age"].ge(min_age) & frame["cesd_score"].notna()
+    ].copy()
+    frame = frame.sort_values(["id"]).drop(columns=["source_year"]).reset_index(
+        drop=True
+    )
+    if output_path is None:
+        output_path = DATA_DIR / "charls_wave5_standardized.csv"
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(output_path, index=False, encoding="utf-8-sig")
+    return frame
 
 
 def standardize_wave6_survey(
@@ -421,12 +654,12 @@ def build_wave6_standardized(
 
 def merge_standardized_waves(
     existing_path: Path | str,
-    wave6: pd.DataFrame,
+    incoming: pd.DataFrame,
     output_path: Path | str,
 ) -> pd.DataFrame:
     """Create a combined table without modifying the validated legacy CSV."""
     existing = pd.read_csv(existing_path)
-    combined = pd.concat([existing, wave6], ignore_index=True, sort=False)
+    combined = pd.concat([existing, incoming], ignore_index=True, sort=False)
     combined["wave"] = pd.to_numeric(combined["wave"], errors="coerce")
     combined = combined.sort_values(["id", "wave"]).drop_duplicates(
         ["id", "wave"],

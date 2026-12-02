@@ -91,6 +91,15 @@ class ApiTests(unittest.TestCase):
         self.assertIn("raw_ready", resp.json)
         self.assertIn("ready", resp.json)
 
+    def test_charls_wave5_summary_endpoint(self):
+        resp = self.client.get(
+            "/api/charls/wave5/summary",
+            headers=self.admin_headers,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("raw_ready", resp.json)
+        self.assertIn("ready", resp.json)
+
     @staticmethod
     def _solve(question: str) -> int:
         parts = question.split()

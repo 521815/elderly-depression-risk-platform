@@ -4,6 +4,8 @@
 
 脚本 `scripts/01_build_charls_dataset.py` 会读取本机已有的 Harmonized CHARLS 数据，并在 `data/charls_standardized.csv` 输出标准表格。
 
+本机已有 2020 年第五轮清洗数据。`scripts/66_build_charls_wave5.py` 会将 `CHARLS2020r-cleaned` 映射为统一字段，并合并到主标准表。当前主表包含 Wave 1-5，共 41,301 条受试者-波次记录；原 Wave 1-4 表备份为 `data/charls_standardized_wave1_4.csv`。详见 `docs/29_CHARLS第五轮接入说明.md`。
+
 第六轮（2021-2023，发布版本 `20261110`）使用独立的官方年度数据包。用户手册、问卷和编码册已下载到 `data/charls/wave6/docs/`；原始 Stata 数据需要 CHARLS 学术账号登录后放入 `data/charls/wave6/raw/{2021,2022,2023}/`，再运行：
 
 ```bash

@@ -58,7 +58,7 @@ def main() -> None:
     if args.merge_existing:
         combined = merge_standardized_waves(
             existing_path=args.existing,
-            wave6=wave6,
+            incoming=wave6,
             output_path=args.combined_output,
         )
         print(

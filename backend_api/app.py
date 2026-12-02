@@ -575,6 +575,17 @@ def charls_wave6_summary():
     return jsonify(services.charls_wave6_summary())
 
 
+@app.get("/api/charls/wave5/summary")
+def charls_wave5_summary():
+    return jsonify(services.charls_wave5_summary())
+
+
+@app.post("/api/charls/wave5/build")
+def charls_wave5_build():
+    services.build_charls_wave5_dataset()
+    return jsonify(services.charls_wave5_summary())
+
+
 @app.post("/api/charls/wave6/build")
 def charls_wave6_build():
     services.build_charls_wave6_dataset()

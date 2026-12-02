@@ -3334,6 +3334,18 @@ def render_header(
         logo_mark = f'<img src="data:image/svg+xml;base64,{logo_data}" alt="">'
     rows = [
         ("CHARLS 标准表", status.get("charls_ready", False), "已就绪", "待生成"),
+        (
+            "CHARLS Wave 5",
+            status.get("charls_wave5_ready", False),
+            "已接入",
+            "待构建",
+        ),
+        (
+            "CHARLS Wave 6",
+            status.get("charls_wave6_ready", False),
+            "已接入",
+            "待审核",
+        ),
         ("表格基线", status.get("tabular_report", False), "已训练", "未训练"),
         ("MPDD 特征", status.get("mpdd_ready", False), "已就绪", "待构建"),
         ("CMDC 外部验证", status.get("cmdc_ready", False), "已就绪", "待构建"),
@@ -6529,6 +6541,31 @@ def render_charls() -> None:
     cols[2].metric("抑郁量表高风险率", f"{pos_rate:.1%}")
     cols[3].metric("平均年龄", f"{df['age'].mean():.1f} 岁")
     cols[4].metric("平均共病数", f"{df['comorbidity_count'].mean():.1f}")
+
+    st.markdown("#### CHARLS 第五轮（2020）")
+    wave5_summary = backend.charls_wave5_summary()
+    if wave5_summary.get("ready"):
+        wave5_cols = st.columns(4)
+        wave5_cols[0].metric("第五轮样本", f"{wave5_summary['rows']:,}")
+        wave5_cols[1].metric(
+            "抑郁量表高风险率",
+            f"{wave5_summary['positive_rate']:.1%}",
+        )
+        wave5_cols[2].metric("平均年龄", f"{wave5_summary['mean_age']:.1f} 岁")
+        wave5_cols[3].metric(
+            "平均共病数",
+            f"{wave5_summary['mean_comorbidity']:.1f}",
+        )
+    elif wave5_summary.get("raw_ready"):
+        st.info("已找到本机 2020 年官方清洗数据，可以构建第五轮标准表。")
+    else:
+        st.caption("尚未找到 CHARLS 2020 年第五轮清洗数据。")
+    if backend.charls_wave5_raw_exists():
+        if st.button("构建 CHARLS 第五轮标准表", type="primary"):
+            with st.spinner("正在读取 2020 年 Wave 5 并计算 CESD-10..."):
+                backend.build_charls_wave5_dataset()
+                st.cache_data.clear()
+            st.rerun()
 
     st.markdown("#### CHARLS 第六轮（2021-2023）")
     wave6_summary = backend.charls_wave6_summary()

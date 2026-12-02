@@ -16,7 +16,7 @@ os.environ.setdefault("LOKY_MAX_CPU_COUNT", "4")
 
 from sklearn.model_selection import train_test_split
 
-from .config import CMDC_ROOT, MPDD_ROOT, OUTPUT_DIR, RANDOM_STATE, TEST_SIZE
+from .config import CHARLS_ROOT, CMDC_ROOT, MPDD_ROOT, OUTPUT_DIR, RANDOM_STATE, TEST_SIZE
 from .evaluation import classification_report_frame, imbalanced_metrics_frame
 from .imbalance import best_threshold, resample_train, scale_pos_weight
 from .models.llm_assessor import DialogueAssessor
@@ -27,6 +27,9 @@ from .data.feature_cache import load_parquet_features
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data"
 CHARLS_CSV = DATA_DIR / "charls_standardized.csv"
+CHARLS_WAVE5_RAW_ROOT = CHARLS_ROOT / "2020" / "CHARLS2020r-cleaned"
+CHARLS_WAVE5_CSV = DATA_DIR / "charls_wave5_standardized.csv"
+CHARLS_WAVE5_COMBINED_CSV = DATA_DIR / "charls_standardized_with_wave5.csv"
 CHARLS_WAVE6_RAW_ROOT = DATA_DIR / "charls" / "wave6" / "raw"
 CHARLS_WAVE6_DOCS_DIR = DATA_DIR / "charls" / "wave6" / "docs"
 CHARLS_WAVE6_CSV = DATA_DIR / "charls_wave6_standardized.csv"
@@ -127,6 +130,17 @@ def charls_exists() -> bool:
 
 def charls_wave6_exists() -> bool:
     return CHARLS_WAVE6_CSV.exists()
+
+
+def charls_wave5_exists() -> bool:
+    return CHARLS_WAVE5_CSV.exists()
+
+
+def charls_wave5_raw_exists() -> bool:
+    return (
+        CHARLS_WAVE5_RAW_ROOT.exists()
+        and any(path.suffix.lower() == ".dta" for path in CHARLS_WAVE5_RAW_ROOT.glob("*.dta"))
+    )
 
 
 def charls_wave6_raw_exists() -> bool:
@@ -564,9 +578,32 @@ def data_signature() -> str:
 
 
 def build_charls_dataset() -> pd.DataFrame:
-    from .data.charls import build_standardized
+    from .data.charls import (
+        build_standardized,
+        build_wave5_standardized,
+        build_wave6_standardized,
+    )
 
-    return build_standardized(output_path=CHARLS_CSV)
+    combined = build_standardized(output_path=CHARLS_CSV)
+    if charls_wave5_raw_exists():
+        wave5 = build_wave5_standardized(
+            raw_root=CHARLS_WAVE5_RAW_ROOT,
+            output_path=CHARLS_WAVE5_CSV,
+        )
+        combined = pd.concat([combined, wave5], ignore_index=True, sort=False)
+    if charls_wave6_raw_exists():
+        wave6 = build_wave6_standardized(
+            raw_root=CHARLS_WAVE6_RAW_ROOT,
+            output_path=CHARLS_WAVE6_CSV,
+        )
+        combined = pd.concat([combined, wave6], ignore_index=True, sort=False)
+    combined["wave"] = pd.to_numeric(combined["wave"], errors="coerce")
+    combined = combined.sort_values(["id", "wave"]).drop_duplicates(
+        ["id", "wave"],
+        keep="last",
+    )
+    combined.to_csv(CHARLS_CSV, index=False, encoding="utf-8-sig")
+    return combined.reset_index(drop=True)
 
 
 def build_charls_wave6_dataset() -> pd.DataFrame:
@@ -579,10 +616,19 @@ def build_charls_wave6_dataset() -> pd.DataFrame:
     if CHARLS_CSV.exists():
         merge_standardized_waves(
             existing_path=CHARLS_CSV,
-            wave6=wave6,
+            incoming=wave6,
             output_path=CHARLS_WAVE6_COMBINED_CSV,
         )
     return wave6
+
+
+def build_charls_wave5_dataset() -> pd.DataFrame:
+    from .data.charls import build_wave5_standardized
+
+    return build_wave5_standardized(
+        raw_root=CHARLS_WAVE5_RAW_ROOT,
+        output_path=CHARLS_WAVE5_CSV,
+    )
 
 
 def build_mpdd_dataset() -> pd.DataFrame:
@@ -1520,6 +1566,8 @@ def status() -> dict:
     return {
         "service": "elderly-depression-backend",
         "charls_ready": charls_exists(),
+        "charls_wave5_ready": charls_wave5_exists(),
+        "charls_wave5_raw_ready": charls_wave5_raw_exists(),
         "charls_wave6_ready": charls_wave6_exists(),
         "charls_wave6_raw_ready": charls_wave6_raw_exists(),
         "charls_wave6_docs_ready": charls_wave6_docs_ready(),
@@ -1597,6 +1645,30 @@ def charls_wave6_summary() -> dict:
         "mean_age": float(df["age"].mean()),
         "mean_comorbidity": float(df["comorbidity_count"].mean()),
         "source_years": [2021, 2022, 2023],
+        "chronic_prevalence": {
+            column: float(df[column].mean())
+            for column in chronic_cols
+        },
+    }
+
+
+def charls_wave5_summary() -> dict:
+    if not charls_wave5_exists():
+        return {
+            "ready": False,
+            "raw_ready": charls_wave5_raw_exists(),
+        }
+    df = pd.read_csv(CHARLS_WAVE5_CSV)
+    chronic_cols = [column for column in df.columns if column.startswith("chronic_")]
+    return {
+        "ready": True,
+        "raw_ready": charls_wave5_raw_exists(),
+        "rows": int(len(df)),
+        "columns": int(len(df.columns)),
+        "positive_rate": float(df["depression"].mean()),
+        "mean_age": float(df["age"].mean()),
+        "mean_comorbidity": float(df["comorbidity_count"].mean()),
+        "source_year": 2020,
         "chronic_prevalence": {
             column: float(df[column].mean())
             for column in chronic_cols
