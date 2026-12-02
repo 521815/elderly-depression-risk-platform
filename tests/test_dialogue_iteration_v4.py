@@ -103,6 +103,30 @@ class DialogueIterationV4Tests(unittest.TestCase):
             and "最近经常难受" in moderate
         )
 
+    def test_negative_answers_follow_the_question_and_do_not_trigger_advice(self):
+        agent = AgentAdapter(api_key=None)
+        session = "v4-negative-followup"
+        messages = [{"role": "user", "text": "最近心里很难受"}]
+        first = agent.chat(messages, {"mode": "interview"}, session_id=session)
+        messages.append({"role": "assistant", "text": first})
+        messages.append({"role": "user", "text": "两天"})
+        second = agent.chat(messages, {"mode": "interview"}, session_id=session)
+        messages.append({"role": "assistant", "text": second})
+        messages.append({"role": "user", "text": "没有"})
+        third = agent.chat(messages, {"mode": "interview"}, session_id=session)
+        messages.append({"role": "assistant", "text": third})
+        messages.append({"role": "user", "text": "没有"})
+        fourth = agent.chat(messages, {"mode": "interview"}, session_id=session)
+
+        self.assertIn("持续两天", second)
+        self.assertIn("有没有影响", second)
+        self.assertIn("没有明显影响日常生活", third)
+        self.assertNotIn("鼓励联系", third)
+        self.assertNotIn("从十分钟", third)
+        self.assertIn("没有明显的身体不适", fourth)
+        self.assertNotIn("把部位、时间和诱因", fourth)
+        self.assertNotIn("这些变化", fourth)
+
 
 if __name__ == "__main__":
     unittest.main()

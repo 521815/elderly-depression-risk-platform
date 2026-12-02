@@ -1571,12 +1571,18 @@ class AgentAdapter:
             )
         summary = state.clinical_summary or f"持续时间：{duration}"
         threshold = meets_two_week_threshold(duration)
-        advice = (
-            "持续达到两周以上，建议尽快联系医生或心理专业人员做专业评估。"
-            if threshold
-            else "如果继续持续或影响日常生活，建议尽快做专业评估。"
-        )
-        conclusion = f"我先记下：{summary}。{advice}"
+        if impact == "无" and not threshold:
+            conclusion = (
+                f"明白，目前这种情绪没有明显影响日常生活。"
+                f"持续{duration}还比较短，可以先观察睡眠、食欲和活动是否变化。"
+            )
+        else:
+            advice = (
+                "持续达到两周以上，建议尽快联系医生或心理专业人员做专业评估。"
+                if threshold
+                else "如果继续持续或影响日常生活，建议尽快做专业评估。"
+            )
+            conclusion = f"我先记下：{summary}。{advice}"
         state.covered.add("mood")
         state.addressed_issues.update(
             {"mood", "mood_duration", "mood_functional_impact"}
@@ -1586,8 +1592,9 @@ class AgentAdapter:
             return conclusion
         question = {
             "somatic": (
-                "除了情绪对吃饭和睡眠的影响，"
-                "最近身体上还有没有别的持续不适？"
+                "除了情绪对吃饭和睡眠的影响，最近身体上还有没有别的持续不适？"
+                if impact == "有"
+                else "最近身体上还有没有别的持续不适？"
             ),
             "interest": "最近还有没有哪件以前喜欢的事，让您愿意做一小会儿？",
             "cognition": "最近记事情或集中注意力，和以前比有没有明显变化？",
@@ -1999,6 +2006,17 @@ class AgentAdapter:
             return None
 
         compact = re.sub(r"\s+", "", text)
+        polarity = _short_answer_polarity(focus)
+        if polarity == "negative" or compact in {
+            "没有影响",
+            "不影响",
+            "没有",
+            "没有啊",
+            "没",
+            "不会",
+            "不会的",
+        }:
+            return self._handle_negative_followup(state, topic)
         if any(
             phrase in compact
             for phrase in ["说不清", "不知道", "不确定", "不一定"]
@@ -2050,6 +2068,44 @@ class AgentAdapter:
             f"{prefix}{action}\n\n"
             "聊到这里，您最希望先处理的是哪一部分？"
         )
+
+    def _handle_negative_followup(
+        self,
+        state: InterviewState,
+        topic: str,
+    ) -> str:
+        """Interpret a short 'no' against the question that was actually asked."""
+        state.pending_slot = None
+        state.pending_topic = None
+        state.covered.add(topic)
+        state.addressed_issues.add(f"{topic}_no_followup")
+        last_question = state.last_reply
+        if "影响" in last_question:
+            state.clinical_findings["functional_impact"] = "无"
+            try:
+                from elderly_depression.clinical_interview import (
+                    build_clinical_summary,
+                )
+
+                state.clinical_summary = build_clinical_summary(
+                    state.clinical_findings
+                )
+            except Exception:
+                pass
+            acknowledgement = "明白，目前这方面没有影响日常生活。"
+            factor = "日常生活未受明显影响"
+        else:
+            acknowledgement = "明白，目前没有明显这方面困扰。"
+            factor = "当前维度无明显困扰"
+        if factor not in state.protective_factors:
+            state.protective_factors.append(factor)
+        next_topic = self._next_uncovered(state, after=topic)
+        if next_topic:
+            return (
+                f"{acknowledgement}\n\n"
+                f"{self._ask_fresh_topic(state, next_topic.key)}"
+            )
+        return acknowledgement
 
     def _handle_sleep_exercise_slot(
         self,
@@ -2343,6 +2399,14 @@ class AgentAdapter:
             TOPIC_MAP.get(topic, []),
         )
         answer_polarity = _short_answer_polarity(focus)
+        if answer_polarity == "negative":
+            negative_core = self._handle_negative_core_answer(
+                state,
+                topic,
+                state.last_reply,
+            )
+            if negative_core:
+                return negative_core
         if topic == "interest" and answer_polarity == "affirmative":
             state.pending_slot = None
             state.pending_topic = None
@@ -2425,6 +2489,14 @@ class AgentAdapter:
                 return None
             impact = state.clinical_findings.get("functional_impact", "")
             duration = state.clinical_findings.get("duration", "")
+            if duration and impact not in {"有", "无"}:
+                state.current_topic = "mood"
+                state.pending_topic = "mood"
+                state.pending_slot = "clinical_mood_impact"
+                return (
+                    f"这种情绪已经持续{duration}，我先记下。"
+                    "它有没有影响您吃饭、睡眠或出门？"
+                )
             if impact == "有" and not duration:
                 affected = []
                 if any(term in focus for term in ["吃", "胃口", "饭"]):
@@ -2553,6 +2625,69 @@ class AgentAdapter:
         if next_topic:
             return f"{conclusion}\n\n{self._ask_topic(state, next_topic)}"
         return conclusion
+
+    def _handle_negative_core_answer(
+        self,
+        state: InterviewState,
+        topic: str,
+        last_question: str,
+    ) -> str | None:
+        """Treat 'no' as a negative screening answer only when the prompt asks it."""
+        if not any(
+            marker in last_question
+            for marker in ["有没有", "会不会", "是否", "明显"]
+        ):
+            return None
+        state.pending_slot = None
+        state.pending_topic = None
+        state.covered.add(topic)
+        state.addressed_issues.add(f"{topic}_negative")
+        acknowledgements = {
+            "sleep": "明白，目前睡眠没有明显困扰。",
+            "somatic": "明白，目前没有明显的身体不适。",
+            "cognition": "明白，目前记性和注意力没有明显变化。",
+            "social": "明白，目前没有明显孤单或缺少交流的困扰。",
+            "negative_cognition": "明白，目前没有明显无望或自责的困扰。",
+            "interest": "明白，目前兴趣没有明显减退。",
+        }
+        protective = {
+            "sleep": "睡眠无明显困扰",
+            "somatic": "无明显躯体不适",
+            "cognition": "认知无明显变化",
+            "social": "社交无明显困扰",
+            "negative_cognition": "无望自责不突出",
+            "interest": "兴趣保持",
+        }
+        factor = protective.get(topic)
+        if factor and factor not in state.protective_factors:
+            state.protective_factors.append(factor)
+        acknowledgement = acknowledgements.get(
+            topic,
+            "明白，目前这方面没有明显问题。",
+        )
+        next_topic = self._next_uncovered(state, after=topic)
+        if next_topic:
+            return (
+                f"{acknowledgement}\n\n"
+                f"{self._ask_fresh_topic(state, next_topic.key)}"
+            )
+        return acknowledgement
+
+    @staticmethod
+    def _ask_fresh_topic(state: InterviewState, topic: str) -> str:
+        questions = {
+            "sleep": "最近这一周，您晚上睡得怎么样？",
+            "interest": "以前喜欢做的事，现在还有兴趣吗？",
+            "mood": "最近情绪有没有持续低落或难受？",
+            "somatic": "最近身体上有没有持续疼痛、乏力或胃口不好？",
+            "cognition": "最近记事情或集中注意力，和以前比有没有明显变化？",
+            "social": "最近一周，有没有和熟悉的人见面或通电话？",
+            "negative_cognition": "最近有没有觉得自己成了负担，或者生活没盼头？",
+        }
+        state.current_topic = topic
+        state.pending_topic = topic
+        state.pending_slot = f"core_{topic}"
+        return questions.get(topic, "您最近最想聊的是哪一方面？")
 
     def _build_contextual_polarity_reply(
         self,
