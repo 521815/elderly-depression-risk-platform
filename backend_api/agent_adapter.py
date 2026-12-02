@@ -76,28 +76,6 @@ BODY_PARTS = [
     "牙",
 ]
 
-BODY_PART_FOLLOWUPS = {
-    "肩膀": "抬手、穿衣或睡觉时会不会更明显？",
-    "肩": "抬手、穿衣或睡觉时会不会更明显？",
-    "脖子": "转头或低头时会不会更明显？",
-    "颈椎": "转头或低头时会不会更明显？",
-    "腰": "弯腰、久坐或起床时会不会更明显？",
-    "背": "弯腰、久坐或起床时会不会更明显？",
-    "膝盖": "走路、上下楼或起身时会不会更明显？",
-    "关节": "活动关节时会不会更疼或更僵？",
-    "髋": "走路、坐下或翻身时会不会更明显？",
-    "肚子": "吃饭前后会不会更明显，有没有恶心或腹泻？",
-    "胃": "吃饭前后会不会更明显，有没有恶心或反酸？",
-    "胸口": "活动或紧张时会不会更明显，有没有心慌？",
-    "头": "是持续疼还是一阵一阵，有没有头晕或看东西不清？",
-    "手臂": "抬手或拿东西时会不会更明显？",
-    "手指": "弯曲手指或拿东西时会不会更明显？",
-    "腿": "走路或上下楼时会不会更明显？",
-    "脚踝": "走路或站立时会不会更明显？",
-    "脚": "走路或站立时会不会更明显？",
-    "牙": "吃东西或碰到冷热时会不会更疼？",
-}
-
 PHQ9_EVIDENCE_MAP = {
     "兴趣减退": [1],
     "情绪低落": [2],
@@ -273,6 +251,24 @@ COMPANION_FASTPATH_WORDS = [
     "没胃口",
     "吃不下",
     "睡不着",
+]
+
+ACUTE_ILLNESS_TERMS = [
+    "感冒",
+    "着凉",
+    "发烧",
+    "发热",
+    "咳嗽",
+    "鼻塞",
+    "嗓子疼",
+    "喉咙痛",
+]
+
+ACUTE_SLEEP_TERMS = [
+    "睡",
+    "睡眠",
+    "夜里",
+    "晚上",
 ]
 
 
@@ -976,6 +972,9 @@ class AgentAdapter:
             return reply
 
         analysis = analyze_utterance(text)
+        acute_illness_sleep = self._is_acute_illness_sleep(text)
+        had_sleep_cue = "睡眠差" in state.risk_cues
+        had_sleep_finding = state.clinical_findings.get("sleep")
         state.previous_focus_text = state.last_focus_text
         state.previous_topic = state.current_topic
         state.last_focus_text = analysis.focus_text
@@ -985,6 +984,21 @@ class AgentAdapter:
         self._retrieve_guidance(state, text, analysis)
         self._retrieve_medlineplus(state, text, analysis)
         self._update_clinical_findings(state, text)
+        if acute_illness_sleep:
+            if not had_sleep_cue and "睡眠差" in state.risk_cues:
+                state.risk_cues.remove("睡眠差")
+            if had_sleep_finding is None and state.clinical_findings.get("sleep"):
+                state.clinical_findings.pop("sleep", None)
+                try:
+                    from elderly_depression.clinical_interview import (
+                        build_clinical_summary,
+                    )
+
+                    state.clinical_summary = build_clinical_summary(
+                        state.clinical_findings
+                    )
+                except Exception:
+                    pass
         self._extract_facts(state, text)
         self._update_memory_summary(state, messages)
         state.turn_count += 1
@@ -1061,6 +1075,18 @@ class AgentAdapter:
             state.last_reply = correction_reply
             return correction_reply
 
+        acute_illness_reply = self._handle_acute_illness_sleep(
+            state,
+            text,
+            mode,
+            analysis,
+        )
+        if acute_illness_reply:
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "acute_illness_sleep"
+            state.last_reply = acute_illness_reply
+            return acute_illness_reply
+
         pending_reply = self._handle_pending_slot(state, text, mode, analysis)
         if pending_reply:
             pending_reply = self._ensure_interview_progress(
@@ -1092,6 +1118,12 @@ class AgentAdapter:
                 state,
                 model_reply,
                 mode,
+            )
+            model_reply = self._avoid_repeated_reply(
+                state,
+                model_reply,
+                mode,
+                text,
             )
             if mode == "companion" and any(
                 phrase in text
@@ -1151,6 +1183,12 @@ class AgentAdapter:
                 mode,
                 attach_existing_question=True,
             )
+            reply = self._avoid_repeated_reply(
+                state,
+                reply,
+                mode,
+                text,
+            )
         except Exception:
             reply = "我刚才没接好话头。您别着急，再说一遍就好，我会继续在这里听着。"
         state.last_reply = reply
@@ -1160,6 +1198,66 @@ class AgentAdapter:
     def _is_greeting(text: str) -> bool:
         compact = re.sub(r"\s+", "", text)
         return any(word in compact for word in GREETING_WORDS)
+
+    @staticmethod
+    def _is_acute_illness_sleep(text: str) -> bool:
+        compact = re.sub(r"\s+", "", text)
+        return any(term in compact for term in ACUTE_ILLNESS_TERMS) and any(
+            term in compact for term in ACUTE_SLEEP_TERMS
+        )
+
+    def _handle_acute_illness_sleep(
+        self,
+        state: InterviewState,
+        text: str,
+        mode: str,
+        analysis: UtteranceAnalysis,
+    ) -> str | None:
+        focus = analysis.focus_text or text
+        compact = re.sub(r"\s+", "", focus)
+        followup = state.pending_slot == "acute_illness_sleep"
+        if not followup and not self._is_acute_illness_sleep(text):
+            return None
+        state.current_topic = "sleep"
+        state.pending_topic = "sleep"
+        if not followup:
+            state.pending_slot = "acute_illness_sleep"
+            if mode == "companion":
+                return (
+                    "感冒了睡得不踏实确实挺难受。"
+                    "现在最明显的是鼻塞、咳嗽，还是发热没力气？"
+                )
+            return (
+                "感冒时鼻塞、咳嗽或身上不舒服确实会影响睡眠，"
+                "这两天先把它看作感冒期间的暂时变化。"
+                "现在最影响入睡的是鼻塞、咳嗽，还是发热难受？"
+            )
+
+        state.pending_slot = None
+        state.pending_topic = None
+        state.addressed_issues.add("acute_illness_sleep")
+        if any(term in compact for term in ["喘不上气", "呼吸困难", "胸口"]):
+            return (
+                "感冒期间出现喘不上气或胸口不适需要尽快就医，不要继续等待。"
+                "现在就联系家人，必要时拨打 120。"
+            )
+        if any(term in compact for term in ["发热", "发烧"]):
+            return (
+                "发热时睡眠变浅很常见。先休息、补水并按医嘱处理感冒；"
+                "如果高热不退、意识不清或呼吸困难，要及时就医。"
+                "白天会不会明显没精神？"
+            )
+        if any(term in compact for term in ["鼻塞", "咳嗽", "嗓子", "喉咙"]):
+            return (
+                "主要是鼻塞或咳嗽，确实容易让人睡不踏实。"
+                "感冒这几天先以休息和对症处理为主；如果症状持续加重或呼吸不畅，要及时就医。"
+                "白天精神受影响吗？"
+            )
+        return (
+            "明白，这是感冒期间出现的睡眠变化，我先不把它当成长期失眠。"
+            "如果感冒好转后睡眠仍然不好，再继续观察。"
+            "感冒现在大概持续几天了？"
+        )
 
     def _intent_prediction(self, text: str, mode: str = "interview") -> dict | None:
         normalized = re.sub(r"\s+", "", text)
@@ -1479,7 +1577,30 @@ class AgentAdapter:
             else "如果继续持续或影响日常生活，建议尽快做专业评估。"
         )
         conclusion = f"我先记下：{summary}。{advice}"
-        return conclusion
+        state.covered.add("mood")
+        state.addressed_issues.update(
+            {"mood", "mood_duration", "mood_functional_impact"}
+        )
+        next_topic = self._next_uncovered(state, after="mood")
+        if next_topic is None:
+            return conclusion
+        question = {
+            "somatic": (
+                "除了情绪对吃饭和睡眠的影响，"
+                "最近身体上还有没有别的持续不适？"
+            ),
+            "interest": "最近还有没有哪件以前喜欢的事，让您愿意做一小会儿？",
+            "cognition": "最近记事情或集中注意力，和以前比有没有明显变化？",
+            "social": "最近一周，有没有和熟悉的人见面或通电话？",
+            "negative_cognition": "最近有没有哪一刻觉得自己不被需要，或者成了负担？",
+        }.get(
+            next_topic.key,
+            "您最希望我接着了解哪一方面？",
+        )
+        state.current_topic = next_topic.key
+        state.pending_topic = next_topic.key
+        state.pending_slot = f"core_{next_topic.key}"
+        return f"{conclusion}\n\n{question}"
 
     def _handle_user_correction(
         self,
@@ -2135,29 +2256,74 @@ class AgentAdapter:
         compact = re.sub(r"\s+", "", text)
         unsafe = any(
             phrase in compact
-            for phrase in ["不安全", "控制不住", "没人", "一个人", "有计划", "准备了"]
+            for phrase in [
+                "不安全",
+                "控制不住",
+                "有计划",
+                "准备了",
+                "会伤害自己",
+                "不想活了",
+            ]
         )
-        safe = any(
+        safe_now = has_any_unnegated_keyword(
+            compact,
+            ["安全", "不会伤害自己", "现在没事"],
+        ) and not unsafe
+        no_contact = any(
             phrase in compact
-            for phrase in ["安全", "有人陪", "家人陪", "朋友陪", "联系到", "在一起"]
+            for phrase in ["没人", "一个人", "独处", "联系不到"]
         )
+        contact_available = any(
+            phrase in compact
+            for phrase in [
+                "有人陪",
+                "家人陪",
+                "朋友陪",
+                "女儿陪",
+                "儿子陪",
+                "老伴陪",
+                "陪着",
+                "联系到",
+                "在一起",
+            ]
+        ) and not no_contact
         state.pending_slot = None
         state.pending_topic = None
-        if unsafe and not safe:
+        if unsafe:
             state.safety_plan_status = "emergency_referral"
             return (
-                "听到您现在可能不安全，我很担心。请立即拨打 120、110 或 12356，"
-                "并请身边可信的人陪着您，先移开可能伤害自己的物品，不要独处。"
+                "您说现在不安全，我会把安全放在第一位。"
+                "请立即拨打 120、110 或 12356，并联系身边可信的人来陪您；"
+                "先移开可能伤害自己的物品，不要独处。"
+                "如果已经准备伤害自己，请现在就去有人的地方并直接呼救。"
             )
-        if safe:
+        if safe_now and contact_available:
             state.safety_plan_status = "support_confirmed"
             return (
-                "好，您现在安全并有可联系的人，这很重要。请先不要独处，"
-                "把家人、医生或 12356 放在方便联系的位置。"
+                "好，您现在安全，也有可联系的人，这很重要。"
+                "请先不要独处，把家人、医生或 12356 放在方便联系的位置。"
                 "今天尽快把刚才的感受告诉家人或专业人员，让他们陪您一起处理。"
+            )
+        if safe_now:
+            state.pending_slot = "safety_followup"
+            state.pending_topic = "safety"
+            state.safety_plan_status = "checking"
+            return (
+                "您现在没有马上伤害自己的打算，这让我稍微放心。"
+                "但身边暂时没人陪着仍然不安全，请先联系一位家人、朋友或 12356，"
+                "在有人回应前不要独处。现在能联系到谁？"
+            )
+        if contact_available:
+            state.pending_slot = "safety_followup"
+            state.pending_topic = "safety"
+            state.safety_plan_status = "checking"
+            return (
+                "身边有人能陪着您很重要。我还想确认："
+                "您现在是否安全，会不会马上伤害自己？"
             )
         state.pending_slot = "safety_followup"
         state.pending_topic = "safety"
+        state.safety_plan_status = "checking"
         return (
             "我还是想先确认安全：您现在是否安全，身边有没有能马上联系到的人？"
         )
@@ -2235,6 +2401,50 @@ class AgentAdapter:
             )
             if contextual:
                 return contextual
+        if topic == "mood":
+            mood_related = (
+                "mood" in mentioned
+                or answer_polarity is not None
+                or any(
+                    term in focus
+                    for term in [
+                        "影响",
+                        "吃饭",
+                        "胃口",
+                        "睡",
+                        "出门",
+                        "家务",
+                        "做事",
+                        "工作",
+                    ]
+                )
+            )
+            if mentioned and "mood" not in mentioned and not mood_related:
+                state.pending_slot = None
+                state.pending_topic = None
+                return None
+            impact = state.clinical_findings.get("functional_impact", "")
+            duration = state.clinical_findings.get("duration", "")
+            if impact == "有" and not duration:
+                affected = []
+                if any(term in focus for term in ["吃", "胃口", "饭"]):
+                    affected.append("吃饭")
+                if any(term in focus for term in ["睡", "醒", "失眠"]):
+                    affected.append("睡眠")
+                if any(
+                    term in focus
+                    for term in ["出门", "走动", "家务", "做事", "工作"]
+                ):
+                    affected.append("日常活动")
+                affected_text = "、".join(affected) or "日常生活"
+                state.current_topic = "mood"
+                state.pending_topic = "mood"
+                state.pending_slot = "clinical_mood_duration"
+                return (
+                    f"您提到情绪已经影响{affected_text}，"
+                    "这已经算对日常生活产生了实际影响。"
+                    "这种情况大概持续多久了？"
+                )
         if topic == "sleep":
             from elderly_depression.dialogue_policy import (
                 build_sleep_response,
@@ -2582,6 +2792,10 @@ class AgentAdapter:
             intent = str(prediction.get("intent") or "")
         if mode == "companion" and not intent:
             intent = self._companion_keyword_intent(focus)
+        if mode == "companion":
+            grounded = self._companion_grounded_reply(intent, focus)
+            if grounded:
+                return grounded
         if mode == "companion" and not intent:
             try:
                 from elderly_depression.dialogue_policy import classify_answer_archetype
@@ -3243,31 +3457,125 @@ class AgentAdapter:
             return ""
         if part == "头" and any(word in compact for word in ["晕", "昏", "眩"]):
             return (
-                "头晕吗？是天旋地转、昏昏沉沉，还是站起来时更明显？"
-                "有没有伴随恶心或看东西不清？"
+                "头晕先要注意别硬撑。"
+                "是天旋地转、昏昏沉沉，还是站起来时更明显？"
             )
         if part == "胸口" and "闷" in compact:
             return (
-                "胸口闷吗？是像压着东西、喘不过气，还是活动时更明显？"
-                "有没有心慌或出冷汗？"
+                "胸口发闷先停下来休息；如果伴胸痛、呼吸困难或冷汗，请立即就医。"
+                "现在更像压着东西，还是活动时更明显？"
             )
         if part in {"胃", "肚子"} and any(
             word in compact for word in ["胀", "反酸", "恶心", "拉肚子", "腹泻"]
         ):
             return (
-                f"{part}不舒服吗？是胀、反酸、恶心，还是拉肚子？"
-                "吃饭前后会不会更明显？"
+                f"{part}不舒服，我先记下。"
+                "更像胀、反酸、恶心，还是拉肚子？"
             )
-        followup = BODY_PART_FOLLOWUPS.get(part, "这个不舒服在什么时候会更明显？")
         if any(word in compact for word in ["疼", "痛", "酸", "僵", "麻"]):
             return (
-                f"{part}疼起来确实不舒服。是酸痛、刺痛，还是持续胀痛？"
-                f"{followup}这种情况大概持续多久了？"
+                f"{part}疼起来确实不舒服。"
+                "更像酸痛、刺痛，还是活动时酸胀？"
             )
         return (
-            f"{part}不舒服吗？是酸痛、僵硬，还是别的感觉？"
-            f"{followup}这种情况大概持续多久了？"
+            f"{part}不舒服，我先记下。"
+            "更像酸痛、僵硬，还是活动时更明显？"
         )
+
+    @staticmethod
+    def _companion_grounded_reply(intent: str, text: str) -> str:
+        compact = re.sub(r"\s+", "", text)
+        negative_terms = [
+            "不好",
+            "不太",
+            "难受",
+            "烦",
+            "委屈",
+            "孤单",
+            "孤独",
+            "心里堵",
+            "没意思",
+            "不舒服",
+        ]
+        if intent in {"negative_event", "loneliness"} or any(
+            term in compact for term in negative_terms
+        ):
+            return ""
+        if intent == "positive_event":
+            if "孩子" in compact and any(
+                term in compact for term in ["消息", "电话", "视频"]
+            ):
+                return "收到孩子的消息，难怪您这么开心。消息里说了什么？"
+            return "这件开心事值得多说说。当时具体发生了什么？"
+        if intent == "family" or any(
+            term in compact
+            for term in ["孩子", "儿子", "女儿", "孙子", "孙女", "老伴"]
+        ):
+            relative = next(
+                (
+                    term
+                    for term in ["孩子", "儿子", "女儿", "孙子", "孙女", "老伴"]
+                    if term in compact
+                ),
+                "家人",
+            )
+            if any(term in compact for term in ["来看", "过来看", "来了", "探望"]):
+                return (
+                    f"{relative}来看您，家里应该热闹了不少。"
+                    "你们一起做了什么，或者聊了些什么？"
+                )
+            return f"您愿意多说说{relative}最近的情况吗？"
+        if intent == "media" or any(
+            term in compact for term in ["听歌", "老歌", "音乐", "电视", "电影", "新闻"]
+        ):
+            if any(term in compact for term in ["听歌", "老歌", "音乐"]):
+                return (
+                    "听歌，尤其是老歌，很容易带出以前的回忆。"
+                    "您最近常听的是哪一首？"
+                )
+            return "最近看的节目里，什么内容让您印象最深？"
+        if intent in {"food", "festival"} or any(
+            term in compact for term in ["饺子", "吃饭", "做饭", "菜"]
+        ):
+            if "饺子" in compact:
+                if intent == "festival":
+                    return (
+                        "快过节了，家里准备包饺子很有气氛。"
+                        "您最期待和谁一起过节？"
+                    )
+                return (
+                    "今天吃饭时吃了饺子，确实很有家常的滋味。"
+                    "您喜欢什么馅，是自己包的还是买的？"
+                )
+            return "这顿饭里，哪一样最合您的口味？"
+        if intent == "weather" or any(
+            term in compact for term in ["天气", "太阳", "晴", "下雨", "刮风"]
+        ):
+            if any(term in compact for term in ["不错", "好", "晴", "太阳"]):
+                return (
+                    "天气好，人也容易松快些。"
+                    "今天有没有出去走走、晒晒太阳？"
+                )
+            return "这种天气出门方便吗，您今天大多在家里做什么？"
+        if intent == "hobby" or "下棋" in compact:
+            if "下棋" in compact:
+                return "下棋既动脑筋又有意思。您最近常和谁下？"
+            return "做喜欢的事时，您最享受的是哪一部分？"
+        if intent == "neighbor" or "邻居" in compact:
+            return "能和邻居聊一会儿挺好的。你们这次聊了些什么？"
+        if intent == "pet" or any(
+            term in compact for term in ["猫", "狗", "小鸟", "宠物"]
+        ):
+            pet = next(
+                (
+                    term
+                    for term in ["猫", "狗", "小鸟"]
+                    if term in compact
+                ),
+                "小动物",
+            )
+            return f"有{pet}陪着，家里会热闹一些。它平时最喜欢做什么？"
+        return ""
 
     @staticmethod
     def _companion_rule_reply(
@@ -3312,6 +3620,13 @@ class AgentAdapter:
                     "您可以先说说，最让您难受的是哪件事？"
                 )
             return "听您这么说，最近是不是不太舒服，或者心里有点烦？先慢慢说，我陪着您。"
+        grounded_intent = AgentAdapter._companion_keyword_intent(focus)
+        grounded = AgentAdapter._companion_grounded_reply(
+            grounded_intent,
+            focus,
+        )
+        if grounded:
+            return grounded
         if has_any_unnegated_keyword(
             focus, ["开心", "高兴", "好", "不错", "喜欢", "出去", "散步"]
         ):
@@ -3335,6 +3650,12 @@ class AgentAdapter:
     ) -> str:
         """Keep every interview turn open unless the user asked to stop."""
         if mode != "interview" or not reply.strip():
+            return reply
+        if state.safety_flagged and state.safety_plan_status in {
+            "checking",
+            "emergency_referral",
+            "support_confirmed",
+        }:
             return reply
         if state.pending_slot:
             return reply
@@ -3396,6 +3717,54 @@ class AgentAdapter:
         state.pending_topic = topic
         state.pending_slot = f"generic_followup_{topic}"
         return f"{reply}\n\n{question}"
+
+    def _avoid_repeated_reply(
+        self,
+        state: InterviewState,
+        reply: str,
+        mode: str,
+        text: str,
+    ) -> str:
+        """Replace a near-identical local reply with a continuation."""
+        if not state.last_reply or state.safety_flagged:
+            return reply
+        previous = re.sub(r"\s+", "", state.last_reply)
+        current = re.sub(r"\s+", "", reply)
+        if SequenceMatcher(None, previous, current).ratio() < 0.88:
+            return reply
+        compact = re.sub(r"\s+", "", text)
+        negative_followup = any(
+            term in compact
+            for term in [
+                "还是",
+                "仍然",
+                "依然",
+                "有点烦",
+                "难受",
+                "不开心",
+                "孤单",
+                "孤独",
+                "没意思",
+            ]
+        )
+        if mode == "companion" and negative_followup:
+            return (
+                "这股烦还在，不用再重复解释。"
+                "我们先不急着分析，您想让我安静陪一会儿，"
+                "还是一起挑一件现在能做的小事？"
+            )
+        if mode == "companion":
+            return (
+                "我接着听，您不用重复刚才的话。"
+                "您愿意从刚才那件事里，再挑一个最想说的细节吗？"
+            )
+        topic = self._next_uncovered(state, after=state.current_topic)
+        question = (
+            self._ask_progress_topic(state, topic.key)
+            if topic
+            else "您最希望我先帮您理清哪一点？"
+        )
+        return f"这一点我已经记下，不用重复解释。我们换个角度继续。{question}"
 
     @staticmethod
     def _progress_question_for(state: InterviewState, topic: str) -> str:

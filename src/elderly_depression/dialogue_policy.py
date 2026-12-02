@@ -684,4 +684,6 @@ def build_policy_response(
     response = responses[archetype]
     if archetype in {"mild", "moderate"} and topic in SOLUTION_SUGGESTIONS:
         response = _insert_suggestion(response, SOLUTION_SUGGESTIONS[topic])
+    if topic not in PROFESSIONAL_TOPICS and archetype in {"moderate", "severe"}:
+        return response
     return f"{opener} {response}"
