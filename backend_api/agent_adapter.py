@@ -526,6 +526,21 @@ PARTIAL_AFFIRMATIVE_SHORT_ANSWERS = {
     "偶尔出现",
 }
 
+POSITIVE_SHORT_ANSWERS = {
+    "还可以",
+    "还行",
+    "还好",
+    "挺好",
+    "挺不错",
+    "不错",
+    "很好",
+    "睡得好",
+    "睡得挺好",
+    "睡眠不错",
+    "白天也还好",
+    "白天还行",
+}
+
 UNCERTAIN_SHORT_ANSWERS = {
     "还行吧",
     "一般",
@@ -887,6 +902,8 @@ def _short_answer_polarity(text: str) -> str | None:
         return "uncertain"
     compact = raw
     compact = compact.replace("呢", "").replace("吧", "").replace("呀", "")
+    if compact in POSITIVE_SHORT_ANSWERS:
+        return "positive"
     if compact in NEGATIVE_SHORT_ANSWERS:
         return "negative"
     if compact in AFFIRMATIVE_SHORT_ANSWERS:
@@ -1164,6 +1181,17 @@ class AgentAdapter:
             self.last_fastpath_reason = "positive_or_recovery_context"
             state.last_reply = contextual_reply
             return contextual_reply
+
+        positive_short_reply = self._handle_positive_short_answer(
+            state,
+            text,
+            analysis,
+        )
+        if positive_short_reply:
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "positive_short_answer"
+            state.last_reply = positive_short_reply
+            return positive_short_reply
 
         self._clear_stale_topic_slot(state, analysis)
 
@@ -1529,6 +1557,59 @@ class AgentAdapter:
             "好，不勉强您说。我们可以先安静一会儿，"
             "或者换一个轻松点的话题。您现在更想安静一下，还是换个话题？"
         )
+
+    def _handle_positive_short_answer(
+        self,
+        state: InterviewState,
+        text: str,
+        analysis: UtteranceAnalysis,
+    ) -> str | None:
+        compact = re.sub(r"\s+", "", text)
+        if compact not in POSITIVE_SHORT_ANSWERS:
+            return None
+        topic = state.pending_topic or state.current_topic
+        if topic not in VALID_TOPIC_KEYS:
+            topic = "sleep"
+        if topic == "sleep":
+            if "sleep_positive" not in state.addressed_issues:
+                state.pending_slot = "core_sleep"
+                state.pending_topic = "sleep"
+                state.current_topic = "sleep"
+                state.addressed_issues.add("sleep_positive")
+                if "睡眠无明显困扰" not in state.protective_factors:
+                    state.protective_factors.append("睡眠无明显困扰")
+                return "明白，睡眠还可以。白天精神怎么样？"
+            state.covered.add("sleep")
+            state.addressed_issues.add("sleep_quality")
+        else:
+            state.covered.add(topic)
+            state.addressed_issues.add(f"{topic}_positive")
+            factor = {
+                "mood": "情绪无明显低落",
+                "interest": "兴趣保持",
+                "social": "社交状态尚可",
+                "somatic": "无明显躯体不适",
+                "cognition": "认知状态尚可",
+                "negative_cognition": "无望自责不突出",
+            }.get(topic)
+            if factor and factor not in state.protective_factors:
+                state.protective_factors.append(factor)
+        acknowledgement = {
+            "sleep": "明白，目前睡眠没有明显困扰。",
+            "mood": "明白，目前情绪没有明显低落。",
+            "interest": "明白，目前兴趣还在。",
+            "social": "明白，目前社交状态还可以。",
+            "somatic": "明白，目前没有明显身体不适。",
+            "cognition": "明白，目前记性和注意力还可以。",
+            "negative_cognition": "明白，目前没有明显无望或自责。",
+        }.get(topic, "明白，目前这方面还可以。")
+        next_topic = self._next_uncovered(state, after=topic)
+        if next_topic:
+            return (
+                f"{acknowledgement}\n\n"
+                f"{self._ask_fresh_topic(state, next_topic.key)}"
+            )
+        return acknowledgement
 
     @staticmethod
     def _clear_stale_topic_slot(

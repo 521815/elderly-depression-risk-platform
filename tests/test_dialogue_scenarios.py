@@ -183,6 +183,31 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertNotIn("饮食变化", snapshot["risk_cues"])
         self.assertNotIn("躯体不适", snapshot["risk_cues"])
 
+    def test_positive_short_sleep_answer_does_not_imply_symptoms(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-positive-short-sleep"
+        first = agent.chat(
+            [{"role": "user", "text": "还可以"}],
+            {"mode": "interview"},
+            session_id=session,
+        )
+        second = agent.chat(
+            [
+                {"role": "user", "text": "还可以"},
+                {"role": "assistant", "text": first},
+                {"role": "user", "text": "白天也还好"},
+            ],
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("睡眠还可以", first)
+        self.assertIn("白天精神", first)
+        self.assertNotIn("入睡困难", first)
+        self.assertNotIn("半夜容易醒", first)
+        self.assertNotIn("入睡困难", second)
+        self.assertGreaterEqual(len(second), 5)
+
 
 if __name__ == "__main__":
     unittest.main()
