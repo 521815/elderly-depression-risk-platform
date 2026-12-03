@@ -232,6 +232,72 @@ SCENARIOS = [
             },
         ],
     },
+    {
+        "name": "连续否定不再逐项循环",
+        "setup_covered": ["sleep", "interest"],
+        "setup_topic": "negative_cognition",
+        "turns": [
+            {
+                "text": "不会",
+                "contains": ["情绪"],
+            },
+            {
+                "text": "没有",
+                "contains": ["不一项项继续追问", "先休息"],
+                "forbids": ["熟悉的人见面"],
+            },
+        ],
+    },
+    {
+        "name": "带话题词的肯定回答",
+        "setup_topic": "mood",
+        "turns": [
+            {
+                "text": "心情还可以",
+                "contains": ["情绪没有明显低落"],
+                "forbids": ["持续多久", "影响吃饭"],
+            }
+        ],
+    },
+    {
+        "name": "基础筛查完成后继续聊不重开量表",
+        "setup_all_covered": True,
+        "setup_topic": "negative_cognition",
+        "turns": [
+            {
+                "text": "继续聊身体和心情",
+                "contains": ["不会重新逐项问", "补充"],
+                "forbids": ["持续低落", "出现多久"],
+            }
+        ],
+    },
+    {
+        "name": "重复长回答不跳到无关主题",
+        "turns": [
+            {
+                "text": "有时候会孤单，大部分时间还好",
+                "contains": ["偶尔感到孤单"],
+            },
+            {
+                "text": "有时候会孤单，大部分时间还好",
+                "contains": ["不用重新回答"],
+                "forbids": ["入睡困难", "没盼头", "负担"],
+            },
+        ],
+    },
+    {
+        "name": "通用追问收束清空待回答状态",
+        "setup_all_covered": True,
+        "setup_topic": "negative_cognition",
+        "setup_last_reply": "这种想法最近大概多久出现一次？",
+        "turns": [
+            {
+                "text": "没有",
+                "contains": ["不再重复逐项追问"],
+                "forbids": ["出现多久", "熟悉的人见面"],
+            }
+        ],
+    },
 ]
 
 
@@ -249,6 +315,27 @@ def main() -> None:
         messages = []
         failures = []
         replies = []
+        state = agent._session(session, {"mode": "interview"})
+        if scenario.get("setup_all_covered"):
+            state.covered.update(
+                {
+                    "sleep",
+                    "interest",
+                    "mood",
+                    "somatic",
+                    "cognition",
+                    "social",
+                    "negative_cognition",
+                }
+            )
+        state.covered.update(scenario.get("setup_covered", []))
+        if scenario.get("setup_topic"):
+            state.current_topic = scenario["setup_topic"]
+            state.pending_topic = scenario["setup_topic"]
+            state.pending_slot = f"core_{scenario['setup_topic']}"
+            state.last_reply = scenario.get("setup_last_reply") or {
+                "negative_cognition": "会不会觉得自己成了负担，或者生活没盼头？",
+            }.get(scenario["setup_topic"], "最近这方面有没有明显困扰？")
         for turn in scenario["turns"]:
             messages.append({"role": "user", "text": turn["text"]})
             reply = agent.chat(
@@ -266,6 +353,11 @@ def main() -> None:
                     failures.append(f"不应出现“{phrase}”")
             if reply.count("？") > 1:
                 failures.append("单轮出现多个问号")
+        if state.pending_slot and (
+            scenario.get("setup_all_covered")
+            or scenario.get("setup_covered")
+        ):
+            failures.append(f"收束后仍残留待回答槽位：{state.pending_slot}")
         snapshot = agent.snapshot(
             {"mode": "interview"},
             session_id=session,

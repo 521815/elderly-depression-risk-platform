@@ -209,6 +209,148 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertNotIn("最近白天精神怎么样", second)
         self.assertGreaterEqual(len(second), 5)
 
+    def test_consecutive_negative_answers_stop_topic_loop(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-negative-loop"
+        state = agent._session(session, {"mode": "interview"})
+        state.covered.update({"sleep", "interest"})
+        state.current_topic = "negative_cognition"
+        state.pending_topic = "negative_cognition"
+        state.pending_slot = "core_negative_cognition"
+        state.last_reply = "会不会觉得自己成了负担，或者生活没盼头？"
+        first = agent.chat(
+            [{"role": "user", "text": "不会"}],
+            {"mode": "interview"},
+            session_id=session,
+        )
+        second = agent.chat(
+            [
+                {"role": "user", "text": "不会"},
+                {"role": "assistant", "text": first},
+                {"role": "user", "text": "没有"},
+            ],
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("情绪", first)
+        self.assertIn("不一项项继续追问", second)
+        self.assertIn("先休息", second)
+        self.assertNotIn("熟悉的人见面", second)
+        self.assertEqual(second.count("？"), 1)
+
+    def test_positive_phrase_with_topic_word_is_not_symptom(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-positive-mood-phrase"
+        state = agent._session(session, {"mode": "interview"})
+        state.current_topic = "mood"
+        state.pending_topic = "mood"
+        state.pending_slot = "core_mood"
+        state.last_reply = "最近情绪有没有持续低落或难受？"
+
+        reply = agent.chat(
+            [{"role": "user", "text": "心情还可以"}],
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("情绪没有明显低落", reply)
+        self.assertNotIn("持续多久", reply)
+        self.assertNotIn("影响吃饭", reply)
+        self.assertIn(
+            "mood",
+            agent.snapshot(
+                {"mode": "interview"},
+                session_id=session,
+            )["covered_topics"],
+        )
+
+    def test_resume_after_screening_complete_does_not_restart_mood(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-post-screening-resume"
+        state = agent._session(session, {"mode": "interview"})
+        state.covered.update(
+            {
+                "sleep",
+                "interest",
+                "mood",
+                "somatic",
+                "cognition",
+                "social",
+                "negative_cognition",
+            }
+        )
+        state.current_topic = "negative_cognition"
+        state.pending_topic = "negative_cognition"
+        state.pending_slot = "generic_followup_negative_cognition"
+
+        reply = agent.chat(
+            [{"role": "user", "text": "继续聊身体和心情"}],
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("不会重新逐项问", reply)
+        self.assertNotIn("持续低落", reply)
+        self.assertNotIn("出现多久", reply)
+        self.assertIsNone(state.pending_slot)
+        self.assertIsNone(state.pending_topic)
+
+    def test_repeated_user_message_does_not_switch_to_unrelated_topic(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-repeated-loneliness"
+        text = "有时候会孤单，大部分时间还好"
+        first = agent.chat(
+            [{"role": "user", "text": text}],
+            {"mode": "interview"},
+            session_id=session,
+        )
+        second = agent.chat(
+            [
+                {"role": "user", "text": text},
+                {"role": "assistant", "text": first},
+                {"role": "user", "text": text},
+            ],
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("不用重新回答", second)
+        self.assertNotIn("入睡困难", second)
+        self.assertNotIn("生活没盼头", second)
+        self.assertNotIn("成了一种负担", second)
+
+    def test_generic_followup_clears_pending_state_at_closure(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-generic-closure"
+        state = agent._session(session, {"mode": "interview"})
+        state.covered.update(
+            {
+                "sleep",
+                "interest",
+                "mood",
+                "somatic",
+                "cognition",
+                "social",
+                "negative_cognition",
+            }
+        )
+        state.current_topic = "negative_cognition"
+        state.pending_topic = "negative_cognition"
+        state.pending_slot = "generic_followup_negative_cognition"
+        state.last_reply = "这种想法最近大概多久出现一次？"
+
+        reply = agent.chat(
+            [{"role": "user", "text": "没有"}],
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("不再重复逐项追问", reply)
+        self.assertEqual(reply.count("这些基础问题"), 1)
+        self.assertIsNone(state.pending_slot)
+        self.assertIsNone(state.pending_topic)
+
 
 if __name__ == "__main__":
     unittest.main()

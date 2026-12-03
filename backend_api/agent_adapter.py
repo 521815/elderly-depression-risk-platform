@@ -541,6 +541,58 @@ POSITIVE_SHORT_ANSWERS = {
     "白天还行",
 }
 
+POSITIVE_TOPIC_PATTERNS = {
+    "sleep": [
+        r"(?:最近|这阵子|最近一周|目前|现在)?(?:睡眠|睡觉|入睡|晚上)(?:还|也|基本|总体)?(?:可以|行|不错|正常|稳定)(?:吧|呀|呢)?",
+        r"(?:最近|这阵子|目前|现在)?(?:睡|精神)(?:得|还|也|基本|总体)?(?:可以|行|不错|正常)(?:吧|呀|呢)?",
+    ],
+    "mood": [
+        r"(?:最近|这阵子|目前|现在)?(?:心情|情绪)(?:还|也|基本|总体)?(?:可以|行|好|不错|平稳|稳定)(?:吧|呀|呢)?",
+    ],
+    "somatic": [
+        r"(?:最近|这阵子|目前|现在)?(?:身体|身上)(?:还|也|基本|总体)?(?:可以|行|不错|正常|稳定)(?:吧|呀|呢)?",
+        r"(?:最近|这阵子|目前|现在)?胃口(?:还|也|基本|总体)?(?:可以|行|不错|正常|稳定)(?:吧|呀|呢)?",
+    ],
+    "cognition": [
+        r"(?:最近|这阵子|目前|现在)?(?:记性|记忆力|注意力)(?:还|也|基本|总体)?(?:可以|行|不错|正常)(?:吧|呀|呢)?",
+    ],
+    "interest": [
+        r"(?:最近|这阵子|目前|现在)?(?:兴趣|劲头)(?:还|也|基本|总体)?(?:可以|行|不错|有|在|保持)(?:吧|呀|呢)?",
+    ],
+    "social": [
+        r"(?:最近|这阵子|目前|现在)?(?:社交|和人相处|和人来往)(?:还|也|基本|总体)?(?:可以|行|不错|正常)(?:吧|呀|呢)?",
+    ],
+    "negative_cognition": [
+        r"(?:最近|这阵子|目前|现在)?(?:没有|没)(?:觉得)?(?:自己)?(?:成了)?(?:负担|累赘|没盼头)(?:吧|呀|呢)?",
+        r"(?:最近|这阵子|目前|现在)?(?:不觉得|没觉得)(?:生活没盼头|自己成了负担|自己是负担)(?:吧|呀|呢)?",
+    ],
+}
+
+GENERAL_POSITIVE_ANSWERS = [
+    r"(?:最近|这阵子|目前|现在)?(?:都|总体|整体)(?:还|也)?(?:好|可以|行|不错)(?:吧|呀|呢)?",
+    r"(?:最近|这阵子|目前|现在)?(?:基本|大致)(?:没问题|还好|稳定|正常)(?:吧|呀|呢)?",
+    r"(?:最近|这阵子|目前|现在)?(?:没什么|没有)(?:明显)?(?:问题|困扰)(?:吧|呀|呢)?",
+]
+
+POSITIVE_ANSWER_NEGATIVE_MARKERS = [
+    "不好",
+    "不太",
+    "难受",
+    "低落",
+    "睡不着",
+    "睡不好",
+    "失眠",
+    "疼",
+    "痛",
+    "不舒服",
+    "没力气",
+    "记不住",
+    "孤单",
+    "孤独",
+    "没盼头",
+    "负担",
+]
+
 UNCERTAIN_SHORT_ANSWERS = {
     "还行吧",
     "一般",
@@ -835,6 +887,10 @@ class InterviewState:
     general_medical_question: str = ""
     medical_kb_sources: list[dict] = field(default_factory=list)
     medical_kb_prompt: str = ""
+    negative_streak: int = 0
+    negative_topics: list[str] = field(default_factory=list)
+    asked_questions: list[str] = field(default_factory=list)
+    last_user_signature: str = ""
 
 
 CHINESE_CLOCK_NUMBERS = {
@@ -913,7 +969,42 @@ def _short_answer_polarity(text: str) -> str | None:
         return "partial"
     if compact in UNCERTAIN_SHORT_ANSWERS:
         return "uncertain"
+    if _positive_topic_answer(text) or any(
+        re.fullmatch(pattern, compact)
+        for pattern in GENERAL_POSITIVE_ANSWERS
+    ):
+        return "positive"
     return None
+
+
+def _positive_topic_answer(
+    text: str,
+    fallback_topic: str | None = None,
+) -> str | None:
+    compact = re.sub(r"[\s，,。！!？?、；;]", "", str(text or ""))
+    if any(marker in compact for marker in POSITIVE_ANSWER_NEGATIVE_MARKERS):
+        return None
+    for topic, patterns in POSITIVE_TOPIC_PATTERNS.items():
+        if any(re.fullmatch(pattern, compact) for pattern in patterns):
+            return topic
+    if any(re.fullmatch(pattern, compact) for pattern in GENERAL_POSITIVE_ANSWERS):
+        return fallback_topic
+    return None
+
+
+def _normalise_for_repetition(text: str) -> str:
+    return re.sub(r"[\s，,。！!？?、；;：:\"'“”‘’（）()]", "", text or "")
+
+
+def _extract_questions(reply: str) -> list[str]:
+    questions = []
+    for part in re.split(r"(?<=[。！!？?])", reply or ""):
+        part = part.strip()
+        if part.endswith(("？", "?")):
+            normalized = _normalise_for_repetition(part)
+            if normalized:
+                questions.append(normalized)
+    return questions
 
 
 def _timed_chat(method):
@@ -1018,6 +1109,165 @@ class AgentAdapter:
         return self._sessions.setdefault(key, InterviewState())
 
     @staticmethod
+    def _remember_asked_questions(
+        state: InterviewState,
+        reply: str,
+    ) -> None:
+        known = set(state.asked_questions)
+        for question in _extract_questions(reply):
+            if question not in known:
+                state.asked_questions.append(question)
+                known.add(question)
+
+    @classmethod
+    def _sync_asked_questions(
+        cls,
+        state: InterviewState,
+        messages: list[dict[str, str]],
+    ) -> None:
+        for item in messages or []:
+            if item.get("role") == "assistant" and item.get("text"):
+                cls._remember_asked_questions(state, str(item["text"]))
+
+    @staticmethod
+    def _is_repeated_user_message(
+        state: InterviewState,
+        text: str,
+    ) -> bool:
+        current = _normalise_for_repetition(text)
+        previous = state.last_user_signature
+        if len(current) < 8 or not previous:
+            return False
+        if current == previous:
+            return True
+        if abs(len(current) - len(previous)) > max(6, len(current) // 4):
+            return False
+        return SequenceMatcher(None, current, previous).ratio() >= 0.92
+
+    @staticmethod
+    def _is_post_screening_resume_request(text: str) -> bool:
+        compact = re.sub(r"\s+", "", text)
+        return any(
+            marker in compact
+            for marker in [
+                "继续聊",
+                "接着聊",
+                "再说说",
+                "还想聊",
+                "继续问",
+                "接着问",
+                "聊身体和心情",
+            ]
+        )
+
+    @staticmethod
+    def _screening_complete(state: InterviewState) -> bool:
+        return VALID_TOPIC_KEYS.issubset(state.covered)
+
+    @staticmethod
+    def _clear_stale_covered_pending(state: InterviewState) -> None:
+        pending_topic = state.pending_topic
+        slot = state.pending_slot or ""
+        stale_topic = (
+            pending_topic
+            if pending_topic in VALID_TOPIC_KEYS
+            else slot.removeprefix("core_").removeprefix("generic_followup_")
+        )
+        if (
+            stale_topic in state.covered
+            and (
+                slot.startswith("core_")
+                or slot.startswith("generic_followup_")
+            )
+        ):
+            state.pending_slot = None
+            state.pending_topic = None
+
+    @staticmethod
+    def _screening_complete_reply() -> str:
+        return (
+            "这些基础问题前面已经聊过了，我不再重复逐项追问。"
+            "您可以直接补充最近新出现或变化的一件事，或者先休息一下。"
+        )
+
+    @classmethod
+    def _repeated_user_reply(
+        cls,
+        state: InterviewState,
+        text: str,
+    ) -> str:
+        state.pending_slot = None
+        state.pending_topic = None
+        remembered = re.sub(r"\s+", " ", text).strip()
+        if len(remembered) > 32:
+            remembered = remembered[:32].rstrip("，。；、 ") + "…"
+        return (
+            f"我记得您刚才说过“{remembered}”，这一点不用重新回答。"
+            "如果还有变化，补充一个新细节就可以；没有的话，我们也可以先停在这里。"
+        )
+
+    @staticmethod
+    def _question_is_repeated(
+        state: InterviewState,
+        question: str,
+    ) -> bool:
+        normalized = _normalise_for_repetition(question)
+        if not normalized:
+            return False
+        if normalized in state.asked_questions:
+            return True
+        return any(
+            SequenceMatcher(None, normalized, previous).ratio() >= 0.93
+            for previous in state.asked_questions
+            if previous
+        )
+
+    def _guard_repeated_question(
+        self,
+        state: InterviewState,
+        reply: str,
+        mode: str,
+    ) -> str:
+        if mode != "interview":
+            return reply
+        questions = _extract_questions(reply)
+        if not questions or not all(
+            self._question_is_repeated(state, question)
+            for question in questions
+        ):
+            return reply
+        if state.last_reply:
+            previous = _normalise_for_repetition(state.last_reply)
+            current = _normalise_for_repetition(reply)
+            if SequenceMatcher(None, previous, current).ratio() < 0.86:
+                return reply
+        state.pending_slot = None
+        state.pending_topic = None
+        next_topic = self._next_uncovered(state)
+        if next_topic:
+            state.current_topic = next_topic.key
+            state.pending_topic = next_topic.key
+            state.pending_slot = f"core_{next_topic.key}"
+            return (
+                "这一点前面已经问过，我不再重复。\n\n"
+                f"{self._ask_fresh_topic(state, next_topic.key)}"
+            )
+        return self._screening_complete_reply()
+
+    def _commit_reply(
+        self,
+        state: InterviewState,
+        reply: str,
+        mode: str,
+        guard_repetition: bool = True,
+    ) -> str:
+        if guard_repetition:
+            reply = self._guard_repeated_question(state, reply, mode)
+        state.last_reply = reply
+        self._remember_asked_questions(state, reply)
+        return reply
+
+    @staticmethod
     def greeting(mode: str = "interview") -> str:
         if mode == "companion":
             return COMPANION_GREETING
@@ -1044,10 +1294,15 @@ class AgentAdapter:
 
         if not text:
             reply = self.greeting(mode)
-            state.last_reply = reply
+            reply = self._commit_reply(state, reply, mode)
             self.last_fastpath_reason = "greeting"
             return reply
 
+        self._sync_asked_questions(state, messages)
+        repeated_user_message = self._is_repeated_user_message(state, text)
+        normalized_user_text = _normalise_for_repetition(text)
+        if normalized_user_text:
+            state.last_user_signature = normalized_user_text
         analysis = analyze_utterance(text)
         acute_illness_sleep = self._is_acute_illness_sleep(text)
         had_sleep_cue = "睡眠差" in state.risk_cues
@@ -1092,8 +1347,7 @@ class AgentAdapter:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "clinical_red_flag"
             reply = str(clinical_alert.get("message") or "请尽快联系家人或医生评估。")
-            state.last_reply = reply
-            return reply
+            return self._commit_reply(state, reply, mode)
         if self._contains_safety(text):
             state.safety_flagged = True
             if state.pending_slot == "safety_followup":
@@ -1109,7 +1363,7 @@ class AgentAdapter:
                 state.pending_topic = "safety"
                 state.safety_plan_status = "checking"
                 reply = SAFETY_REPLY if mode != "companion" else COMPANION_SAFETY_REPLY
-            state.last_reply = reply
+            reply = self._commit_reply(state, reply, mode)
             self.last_fastpath_reason = "safety_rule"
             return reply
 
@@ -1117,15 +1371,13 @@ class AgentAdapter:
         if boundary_reply:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "medical_boundary"
-            state.last_reply = boundary_reply
-            return boundary_reply
+            return self._commit_reply(state, boundary_reply, mode)
 
         help_reply = self._handle_help_request(state, text)
         if help_reply:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "help_request"
-            state.last_reply = help_reply
-            return help_reply
+            return self._commit_reply(state, help_reply, mode)
 
         general_medical_reply = (
             None
@@ -1135,29 +1387,25 @@ class AgentAdapter:
         if general_medical_reply:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "medical_knowledge"
-            state.last_reply = general_medical_reply
-            return general_medical_reply
+            return self._commit_reply(state, general_medical_reply, mode)
 
         repair_reply = self._handle_alliance_repair(state, text)
         if repair_reply:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "alliance_repair"
-            state.last_reply = repair_reply
-            return repair_reply
+            return self._commit_reply(state, repair_reply, mode)
 
         correction_reply = self._handle_user_correction(state, text)
         if correction_reply:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "user_correction"
-            state.last_reply = correction_reply
-            return correction_reply
+            return self._commit_reply(state, correction_reply, mode)
 
         boundary_reply = self._handle_soft_conversation_boundary(state, text)
         if boundary_reply:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "conversation_boundary"
-            state.last_reply = boundary_reply
-            return boundary_reply
+            return self._commit_reply(state, boundary_reply, mode)
 
         acute_illness_reply = self._handle_acute_illness_sleep(
             state,
@@ -1168,8 +1416,34 @@ class AgentAdapter:
         if acute_illness_reply:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "acute_illness_sleep"
-            state.last_reply = acute_illness_reply
-            return acute_illness_reply
+            return self._commit_reply(state, acute_illness_reply, mode)
+
+        cache_key = (
+            str(mode),
+            str(session_id or context.get("session_id") or "default"),
+            re.sub(r"\s+", "", text),
+        )
+        if repeated_user_message and cache_key not in self._reply_cache:
+            self._clear_stale_covered_pending(state)
+            reply = self._repeated_user_reply(state, text)
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "repeated_user_message"
+            return self._commit_reply(state, reply, mode)
+
+        if (
+            mode == "interview"
+            and self._screening_complete(state)
+            and self._is_post_screening_resume_request(text)
+        ):
+            self._clear_stale_covered_pending(state)
+            reply = (
+                "这些基础问题已经聊完了，我不会重新逐项问一遍。"
+                "您可以补充最近身体上或心情里新出现、和之前不一样的一件事，"
+                "或者我们先停在这里。"
+            )
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "post_screening_resume"
+            return self._commit_reply(state, reply, mode)
 
         contextual_reply = self._handle_positive_or_recovery_context(
             state,
@@ -1180,8 +1454,7 @@ class AgentAdapter:
         if contextual_reply:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "positive_or_recovery_context"
-            state.last_reply = contextual_reply
-            return contextual_reply
+            return self._commit_reply(state, contextual_reply, mode)
 
         positive_short_reply = self._handle_positive_short_answer(
             state,
@@ -1191,8 +1464,7 @@ class AgentAdapter:
         if positive_short_reply:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "positive_short_answer"
-            state.last_reply = positive_short_reply
-            return positive_short_reply
+            return self._commit_reply(state, positive_short_reply, mode)
 
         self._clear_stale_topic_slot(state, analysis)
 
@@ -1202,22 +1474,21 @@ class AgentAdapter:
                 state,
                 pending_reply,
                 mode,
-                attach_existing_question=True,
+                attach_existing_question=False,
             )
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "slot_followup"
-            state.last_reply = pending_reply
-            return pending_reply
+            return self._commit_reply(state, pending_reply, mode)
 
-        cache_key = (
-            str(mode),
-            str(session_id or context.get("session_id") or "default"),
-            re.sub(r"\s+", "", text),
-        )
         if cache_key in self._reply_cache:
             self.last_engine = "cache"
             reply = self._reply_cache[cache_key]
-            state.last_reply = reply
+            reply = self._commit_reply(
+                state,
+                reply,
+                mode,
+                guard_repetition=False,
+            )
             self.last_fastpath_reason = "response_cache"
             return reply
 
@@ -1244,7 +1515,7 @@ class AgentAdapter:
                     or state.current_topic
                 )
             self.last_engine = "fastpath"
-            state.last_reply = model_reply
+            model_reply = self._commit_reply(state, model_reply, mode)
             self.last_fastpath_reason = "intent_model"
             return model_reply
 
@@ -1270,7 +1541,7 @@ class AgentAdapter:
                 self._reply_cache[cache_key] = llm_reply
                 if len(self._reply_cache) > 200:
                     self._reply_cache.pop(next(iter(self._reply_cache)))
-                state.last_reply = llm_reply
+                llm_reply = self._commit_reply(state, llm_reply, mode)
                 return llm_reply
             self.last_llm_error = self._client_error
             self.last_fastpath_reason = "llm_fallback"
@@ -1300,8 +1571,7 @@ class AgentAdapter:
             )
         except Exception:
             reply = "我刚才没接好话头。您别着急，再说一遍就好，我会继续在这里听着。"
-        state.last_reply = reply
-        return reply
+        return self._commit_reply(state, reply, mode)
 
     @staticmethod
     def _is_greeting(text: str) -> bool:
@@ -1567,9 +1837,19 @@ class AgentAdapter:
     ) -> str | None:
         compact = re.sub(r"\s+", "", text)
         positive_compact = compact[1:] if compact.startswith("也") else compact
-        if positive_compact not in POSITIVE_SHORT_ANSWERS:
+        fallback_topic = state.pending_topic or state.current_topic
+        detected_topic = _positive_topic_answer(text, fallback_topic)
+        exact_positive = (
+            positive_compact in POSITIVE_SHORT_ANSWERS
+            and len(compact) <= 12
+            and not any(
+                marker in compact
+                for marker in ["因为", "就是", "但是", "不过", "可是", "除了"]
+            )
+        )
+        if not exact_positive and not detected_topic:
             return None
-        topic = state.pending_topic or state.current_topic
+        topic = detected_topic or fallback_topic
         if topic not in VALID_TOPIC_KEYS:
             topic = "sleep"
         if topic == "sleep":
@@ -1583,9 +1863,13 @@ class AgentAdapter:
                 return "明白，睡眠还可以。白天精神怎么样？"
             state.covered.add("sleep")
             state.addressed_issues.add("sleep_quality")
+            state.pending_slot = None
+            state.pending_topic = None
         else:
             state.covered.add(topic)
             state.addressed_issues.add(f"{topic}_positive")
+            state.pending_slot = None
+            state.pending_topic = None
             factor = {
                 "mood": "情绪无明显低落",
                 "interest": "兴趣保持",
@@ -2454,6 +2738,13 @@ class AgentAdapter:
         focus = analysis.focus_text or text
         mentioned = self._mentioned_topics(focus)
         professional = self._professional_keyword_intent(focus)
+        if topic in state.covered:
+            state.pending_slot = None
+            state.pending_topic = None
+            next_topic = self._next_uncovered(state, after=topic)
+            if next_topic:
+                return self._ask_fresh_topic(state, next_topic.key)
+            return self._screening_complete_reply()
         if professional:
             if PROFESSIONAL_PARENT_TOPICS.get(professional) != topic:
                 state.pending_slot = None
@@ -2523,10 +2814,9 @@ class AgentAdapter:
                 f"{prefix}{action}\n\n"
                 f"{self._ask_progress_topic(state, next_topic.key)}"
             )
-        return (
-            f"{prefix}{action}\n\n"
-            "聊到这里，您最希望先处理的是哪一部分？"
-        )
+        state.pending_slot = None
+        state.pending_topic = None
+        return f"{prefix}{action}\n\n{self._screening_complete_reply()}"
 
     def _handle_negative_followup(
         self,
@@ -2558,6 +2848,12 @@ class AgentAdapter:
             factor = "当前维度无明显困扰"
         if factor not in state.protective_factors:
             state.protective_factors.append(factor)
+        self._record_negative_screening_answer(state, topic)
+        if state.negative_streak >= 2:
+            return self._stop_after_consecutive_negatives(
+                state,
+                acknowledgement,
+            )
         next_topic = self._next_uncovered(state, after=topic)
         if next_topic:
             return (
@@ -3124,6 +3420,12 @@ class AgentAdapter:
             topic,
             "明白，目前这方面没有明显问题。",
         )
+        self._record_negative_screening_answer(state, topic)
+        if state.negative_streak >= 2:
+            return self._stop_after_consecutive_negatives(
+                state,
+                acknowledgement,
+            )
         next_topic = self._next_uncovered(state, after=topic)
         if next_topic:
             return (
@@ -3133,7 +3435,47 @@ class AgentAdapter:
         return acknowledgement
 
     @staticmethod
+    def _record_negative_screening_answer(
+        state: InterviewState,
+        topic: str,
+    ) -> None:
+        state.negative_streak += 1
+        if topic not in state.negative_topics:
+            state.negative_topics.append(topic)
+
+    @staticmethod
+    def _stop_after_consecutive_negatives(
+        state: InterviewState,
+        acknowledgement: str,
+    ) -> str:
+        labels = {
+            "sleep": "睡眠",
+            "interest": "兴趣",
+            "mood": "情绪",
+            "somatic": "身体不适",
+            "cognition": "记性和注意力",
+            "social": "社交",
+            "negative_cognition": "无望或自责",
+        }
+        covered = "、".join(
+            labels.get(topic, topic)
+            for topic in state.negative_topics[-2:]
+        )
+        state.pending_slot = None
+        state.pending_topic = None
+        return (
+            f"{acknowledgement}"
+            f"目前{covered}都没有明显困扰，这是正向信息，"
+            "我就不一项项继续追问了。"
+            "您更想聊聊最近的身体和心情，还是先休息一下？"
+        )
+
+    @staticmethod
     def _ask_fresh_topic(state: InterviewState, topic: str) -> str:
+        if topic in state.covered:
+            state.pending_slot = None
+            state.pending_topic = None
+            return AgentAdapter._screening_complete_reply()
         questions = {
             "sleep": "最近这一周，您晚上睡得怎么样？",
             "interest": "以前喜欢做的事，现在还有兴趣吗？",
@@ -4321,6 +4663,8 @@ class AgentAdapter:
                 "继续说",
                 "说说",
                 "我在这儿陪着",
+                "基础问题前面已经聊过",
+                "基础问题已经聊完",
             ]
         ):
             return reply
@@ -4329,13 +4673,19 @@ class AgentAdapter:
         if topic not in PROGRESS_QUESTIONS:
             next_topic = self._next_uncovered(state)
             if next_topic is None:
-                return (
-                    f"{reply}\n\n"
-                    "您最希望我先记住或继续了解哪一点？"
-                )
+                return f"{reply}\n\n{self._screening_complete_reply()}"
             topic = next_topic.key
         if "？" in reply:
-            if attach_existing_question:
+            if (
+                attach_existing_question
+                and not self._screening_complete(state)
+                and not self._question_is_repeated(
+                    state,
+                    _extract_questions(reply)[0]
+                    if _extract_questions(reply)
+                    else reply,
+                )
+            ):
                 state.pending_topic = topic
                 state.pending_slot = f"generic_followup_{topic}"
             return reply
@@ -4350,6 +4700,7 @@ class AgentAdapter:
                     f"{reply}\n\n"
                     f"{self._ask_progress_topic(state, next_topic.key)}"
                 )
+            return f"{reply}\n\n{self._screening_complete_reply()}"
         findings = state.clinical_findings
         if (
             topic == "mood"
@@ -4363,7 +4714,28 @@ class AgentAdapter:
                     f"{reply}\n\n"
                     f"{self._ask_progress_topic(state, next_topic.key)}"
                 )
+            return f"{reply}\n\n{self._screening_complete_reply()}"
+        if topic in state.covered:
+            next_topic = self._next_uncovered(state, after=topic)
+            if next_topic:
+                return (
+                    f"{reply}\n\n"
+                    f"{self._ask_progress_topic(state, next_topic.key)}"
+                )
+            state.pending_slot = None
+            state.pending_topic = None
+            return f"{reply}\n\n{self._screening_complete_reply()}"
         question = self._progress_question_for(state, topic)
+        if self._question_is_repeated(state, question):
+            state.pending_slot = None
+            state.pending_topic = None
+            next_topic = self._next_uncovered(state, after=topic)
+            if next_topic:
+                return (
+                    f"{reply}\n\n"
+                    f"{self._ask_progress_topic(state, next_topic.key)}"
+                )
+            return f"{reply}\n\n{self._screening_complete_reply()}"
         state.pending_topic = topic
         state.pending_slot = f"generic_followup_{topic}"
         return f"{reply}\n\n{question}"
@@ -4409,11 +4781,14 @@ class AgentAdapter:
                 "您愿意从刚才那件事里，再挑一个最想说的细节吗？"
             )
         topic = self._next_uncovered(state, after=state.current_topic)
-        question = (
-            self._ask_progress_topic(state, topic.key)
-            if topic
-            else "您最希望我先帮您理清哪一点？"
-        )
+        if topic is None:
+            state.pending_slot = None
+            state.pending_topic = None
+            return (
+                "这一点我已经记下，不用重复解释。"
+                f"{self._screening_complete_reply()}"
+            )
+        question = self._ask_progress_topic(state, topic.key)
         return f"这一点我已经记下，不用重复解释。我们换个角度继续。{question}"
 
     @staticmethod
@@ -4441,13 +4816,26 @@ class AgentAdapter:
         state: InterviewState,
         topic: str,
     ) -> str:
+        if topic in state.covered:
+            state.pending_slot = None
+            state.pending_topic = None
+            return cls._screening_complete_reply()
+        question = cls._progress_question_for(state, topic)
+        if cls._question_is_repeated(state, question):
+            state.pending_slot = None
+            state.pending_topic = None
+            return cls._screening_complete_reply()
         state.current_topic = topic
         state.pending_topic = topic
         state.pending_slot = f"generic_followup_{topic}"
-        return cls._progress_question_for(state, topic)
+        return question
 
     @staticmethod
     def _ask_topic(state: InterviewState, topic: Topic) -> str:
+        if topic.key in state.covered:
+            state.pending_slot = None
+            state.pending_topic = None
+            return AgentAdapter._screening_complete_reply()
         state.current_topic = topic.key
         state.pending_topic = topic.key
         state.pending_slot = f"core_{topic.key}"
@@ -4461,7 +4849,7 @@ class AgentAdapter:
     ) -> str | None:
         if prefer_mentioned:
             explicit = next((key for key in mentioned if key != "safety"), None)
-            if explicit:
+            if explicit and explicit not in state.covered:
                 return explicit
         for key in mentioned:
             if key != "safety" and key not in state.covered:
