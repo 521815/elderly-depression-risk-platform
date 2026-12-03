@@ -902,7 +902,8 @@ def _short_answer_polarity(text: str) -> str | None:
         return "uncertain"
     compact = raw
     compact = compact.replace("呢", "").replace("吧", "").replace("呀", "")
-    if compact in POSITIVE_SHORT_ANSWERS:
+    positive_compact = compact[1:] if compact.startswith("也") else compact
+    if positive_compact in POSITIVE_SHORT_ANSWERS:
         return "positive"
     if compact in NEGATIVE_SHORT_ANSWERS:
         return "negative"
@@ -1565,7 +1566,8 @@ class AgentAdapter:
         analysis: UtteranceAnalysis,
     ) -> str | None:
         compact = re.sub(r"\s+", "", text)
-        if compact not in POSITIVE_SHORT_ANSWERS:
+        positive_compact = compact[1:] if compact.startswith("也") else compact
+        if positive_compact not in POSITIVE_SHORT_ANSWERS:
             return None
         topic = state.pending_topic or state.current_topic
         if topic not in VALID_TOPIC_KEYS:

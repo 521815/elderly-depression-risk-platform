@@ -195,7 +195,7 @@ class DialogueScenarioTests(unittest.TestCase):
             [
                 {"role": "user", "text": "还可以"},
                 {"role": "assistant", "text": first},
-                {"role": "user", "text": "白天也还好"},
+                {"role": "user", "text": "也不错"},
             ],
             {"mode": "interview"},
             session_id=session,
@@ -206,6 +206,7 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertNotIn("入睡困难", first)
         self.assertNotIn("半夜容易醒", first)
         self.assertNotIn("入睡困难", second)
+        self.assertNotIn("最近白天精神怎么样", second)
         self.assertGreaterEqual(len(second), 5)
 
 
