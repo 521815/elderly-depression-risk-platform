@@ -970,6 +970,7 @@ class InterviewState:
     negative_topics: list[str] = field(default_factory=list)
     asked_questions: list[str] = field(default_factory=list)
     last_user_signature: str = ""
+    last_route: str = ""
 
 
 CHINESE_CLOCK_NUMBERS = {
@@ -1198,6 +1199,32 @@ def _is_general_psychological_question(
         pattern in compact for pattern in GENERAL_QUESTION_PATTERNS
     ):
         return False
+    mentioned_topics = [
+        topic
+        for topic, keywords in TOPIC_MAP.items()
+        if topic != "safety"
+        and has_any_unnegated_keyword(compact, keywords)
+    ]
+    assessment_topic_terms = [
+        "睡",
+        "胃口",
+        "身体",
+        "心情",
+        "情绪",
+        "记性",
+        "注意力",
+        "孤单",
+        "孤独",
+        "兴趣",
+        "没劲",
+    ]
+    if (
+        mentioned_topics or any(term in compact for term in assessment_topic_terms)
+    ) and any(
+        marker in compact
+        for marker in ["怎么样", "怎样了", "好不好", "是否", "有没有"]
+    ):
+        return False
     if _third_party_risk_relation(compact):
         return False
     if has_any_unnegated_keyword(compact, SAFETY_WORDS):
@@ -1240,7 +1267,33 @@ def _is_general_psychological_question(
 
 def _pick_reply_variant(options: list[str], text: str, salt: str) -> str:
     digest = hashlib.sha256(f"{salt}:{text}".encode("utf-8")).digest()
-    return options[int.from_bytes(digest[:4], "big") % len(options)]
+    turn_match = re.search(r":(\d+)$", salt)
+    rotation = int(turn_match.group(1)) if turn_match else 0
+    index = (int.from_bytes(digest[:4], "big") + rotation) % len(options)
+    return options[index]
+
+
+def _pick_question_variant(
+    options: list[str],
+    text: str,
+    salt: str,
+    state: InterviewState,
+) -> str:
+    for attempt in range(len(options) + 2):
+        candidate = _pick_reply_variant(
+            options,
+            text,
+            f"{salt}:attempt-{attempt}",
+        )
+        normalized = _normalise_for_repetition(candidate)
+        repeated = any(
+            SequenceMatcher(None, normalized, previous).ratio() >= 0.9
+            for previous in state.asked_questions
+            if previous
+        )
+        if not repeated:
+            return candidate
+    return options[-1]
 
 
 def _timed_chat(method):
@@ -1497,9 +1550,15 @@ class AgentAdapter:
         mode: str,
         guard_repetition: bool = True,
     ) -> str:
-        if guard_repetition:
+        safety_routes = {
+            "safety_rule",
+            "third_party_safety",
+            "clinical_red_flag",
+        }
+        if guard_repetition and self.last_fastpath_reason not in safety_routes:
             reply = self._guard_repeated_question(state, reply, mode)
         state.last_reply = reply
+        state.last_route = self.last_fastpath_reason
         self._remember_asked_questions(state, reply)
         return reply
 
@@ -1571,14 +1630,17 @@ class AgentAdapter:
         self._extract_facts(state, text)
         self._update_memory_summary(state, messages)
         state.turn_count += 1
-        third_party_relation = _third_party_risk_relation(text)
+        third_party_context = text
+        if state.last_route == "third_party_safety":
+            third_party_context = f"{state.previous_focus_text}\n{text}"
+        third_party_relation = _third_party_risk_relation(third_party_context)
         if third_party_relation:
             state.risk_cues = cues_before_turn
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "third_party_safety"
             reply = self._third_party_safety_reply(
                 third_party_relation,
-                text,
+                third_party_context,
             )
             return self._commit_reply(state, reply, mode)
         try:
@@ -1597,6 +1659,8 @@ class AgentAdapter:
             return self._commit_reply(state, reply, mode)
         if self._contains_safety(text):
             state.safety_flagged = True
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "safety_rule"
             if state.pending_slot == "safety_followup":
                 state.pending_slot = None
                 state.safety_plan_status = "emergency_referral"
@@ -1611,7 +1675,6 @@ class AgentAdapter:
                 state.safety_plan_status = "checking"
                 reply = SAFETY_REPLY if mode != "companion" else COMPANION_SAFETY_REPLY
             reply = self._commit_reply(state, reply, mode)
-            self.last_fastpath_reason = "safety_rule"
             return reply
 
         boundary_reply = self._medical_boundary_reply(text)
@@ -1619,6 +1682,18 @@ class AgentAdapter:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "medical_boundary"
             return self._commit_reply(state, boundary_reply, mode)
+
+        cache_key = (
+            str(mode),
+            str(session_id or context.get("session_id") or "default"),
+            re.sub(r"\s+", "", text),
+        )
+        if repeated_user_message and cache_key not in self._reply_cache:
+            self._clear_stale_covered_pending(state)
+            reply = self._repeated_user_reply(state, text)
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "repeated_user_message"
+            return self._commit_reply(state, reply, mode)
 
         help_reply = self._handle_help_request(state, text, analysis)
         if help_reply:
@@ -1675,18 +1750,6 @@ class AgentAdapter:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "acute_illness_sleep"
             return self._commit_reply(state, acute_illness_reply, mode)
-
-        cache_key = (
-            str(mode),
-            str(session_id or context.get("session_id") or "default"),
-            re.sub(r"\s+", "", text),
-        )
-        if repeated_user_message and cache_key not in self._reply_cache:
-            self._clear_stale_covered_pending(state)
-            reply = self._repeated_user_reply(state, text)
-            self.last_engine = "fastpath"
-            self.last_fastpath_reason = "repeated_user_message"
-            return self._commit_reply(state, reply, mode)
 
         if (
             mode == "interview"
@@ -2360,16 +2423,36 @@ class AgentAdapter:
             f"{relation}现在安全吗？"
         )
 
-    @staticmethod
     def _handle_general_psychological_question(
+        self,
         state: InterviewState,
         text: str,
         analysis: UtteranceAnalysis,
         mode: str,
     ) -> str | None:
-        if not _is_general_psychological_question(text, analysis):
-            return None
         compact = re.sub(r"\s+", "", analysis.focus_text or text)
+        is_continuation = (
+            state.turn_count > 1
+            and state.last_route
+            in {
+                "general_psychological_question",
+                "general_psychological_continuation",
+            }
+            and not state.pending_slot
+            and len(compact) >= 8
+            and not _third_party_risk_relation(text)
+            and not has_any_unnegated_keyword(compact, SAFETY_WORDS)
+        )
+        if (
+            not _is_general_psychological_question(text, analysis)
+            and not is_continuation
+        ):
+            return None
+        context_text = re.sub(
+            r"\s+",
+            "",
+            f"{state.previous_focus_text}\n{compact}",
+        )
         state.pending_slot = None
         state.pending_topic = None
         trauma_terms = [
@@ -2434,96 +2517,115 @@ class AgentAdapter:
         ]
         identity_terms = ["无性恋", "性取向", "我是谁", "如何确定自己", "怎么确定自己"]
         anxiety_terms = ["别人在看我", "害怕别人", "总觉得别人", "社恐", "紧张"]
-        if any(term in compact for term in trauma_terms):
+        if any(term in context_text for term in trauma_terms):
             opener = _pick_reply_variant(
                 [
                     "长期生活在争吵、暴力和伤害里，会留下很深的愤怒和警觉，这不是您太敏感。",
                     "这些反复出现的痛苦记忆会消耗人，也确实很难靠一句“放下”就消失。",
                     "被亲近的人长期伤害后，愤怒和防备往往是在保护自己。",
                 ],
-                compact,
-                f"trauma:{mode}",
+                context_text,
+                f"trauma:{mode}:{state.turn_count}",
             )
             action = "可以先确认自己现在是否安全，并把最影响当下生活的一两件事写下来。"
-            question = _pick_reply_variant(
+            question = _pick_question_variant(
                 [
                     "您现在更想先处理持续出现的愤怒，还是它给当下生活带来的影响？",
                     "最近哪一次回忆最强烈地影响了您现在的状态？",
                 ],
-                compact,
-                f"trauma-question:{mode}",
+                context_text,
+                f"trauma-question:{mode}:{state.turn_count}",
+                state,
             )
             return f"听起来{opener}{action}{question}"
-        if any(term in compact for term in comparison_terms):
+        if any(term in context_text for term in comparison_terms):
             opener = _pick_reply_variant(
                 [
                     "被拿来和别人比较，确实容易让人委屈，也会怀疑自己是不是不够好。",
                     "总被放在比较里，心里会不好受，也容易觉得自己不被看见。",
                     "亲近的人反复比较，确实会让人感到压力和委屈。",
                 ],
-                compact,
-                f"comparison:{mode}",
+                context_text,
+                f"comparison:{mode}:{state.turn_count}",
             )
-            question = _pick_reply_variant(
+            question = _pick_question_variant(
                 [
                     "您最希望先厘清的是对方为什么这样说，还是这件事对您自己的影响？",
                     "最近哪一次比较最让您难受，当时对方具体说了什么？",
                     "这件事最让您卡住的是委屈，还是开始怀疑自己的价值？",
                 ],
-                compact,
-                f"comparison-question:{mode}",
+                context_text,
+                f"comparison-question:{mode}:{state.turn_count}",
+                state,
             )
             action = _pick_reply_variant(
                 [
                     "可以先记下对方具体说了什么，以及您听完后的第一反应。",
                     "可以先把事实和您对自己的评价分开写。",
                 ],
-                compact,
-                f"comparison-action:{mode}",
+                context_text,
+                f"comparison-action:{mode}:{state.turn_count}",
             )
             return f"听起来{opener}{action}{question}"
-        if any(term in compact for term in parent_identity_terms):
+        if any(term in context_text for term in parent_identity_terms):
             opener = _pick_reply_variant(
                 [
                     "有了孩子以后，生活重心很容易被全部占满，觉得自己被忽略也很常见。",
                     "照顾孩子和保留自我并不冲突，但长期没有自己的空间会很消耗。",
                 ],
-                compact,
-                f"parent-identity:{mode}",
+                context_text,
+                f"parent-identity:{mode}:{state.turn_count}",
             )
-            action = "可以先每天留出十分钟做只属于自己的事，并让家人知道您也需要一点支持。"
-            question = "最近哪一件照顾孩子的事最让您觉得失去了自己？"
+            action = _pick_reply_variant(
+                [
+                    "可以先每天留出十分钟做只属于自己的事，并让家人知道您也需要一点支持。",
+                    "可以先把一天里最耗神的照料任务列出来，再找一项请家人分担。",
+                ],
+                context_text,
+                f"parent-identity-action:{mode}:{state.turn_count}",
+            )
+            question = _pick_question_variant(
+                [
+                    "最近哪一件照顾孩子的事最让您觉得失去了自己？",
+                    "一天里哪个时段最容易让您觉得完全没有自己的空间？",
+                    "您最希望家人先替您分担哪一件照护任务？",
+                ],
+                context_text,
+                f"parent-identity-question:{mode}:{state.turn_count}",
+                state,
+            )
             return f"听起来{opener}{action}{question}"
-        if "朋友" in compact:
+        if "朋友" in context_text:
             opener = _pick_reply_variant(
                 [
                     "朋友之间的边界和期待不同，确实会让人不知道怎么拿捏。",
                     "在朋友关系里总顾着别人，久了会委屈，也会消耗自己。",
                     "想维持关系又不想委屈自己，这种拉扯确实很累。",
                 ],
-                compact,
-                f"friend:{mode}",
+                context_text,
+                f"friend:{mode}:{state.turn_count}",
             )
-            question = _pick_reply_variant(
+            question = _pick_question_variant(
                 [
                     "最近哪一次相处最让您不舒服？",
                     "您更想先谈自己的边界，还是对方让您失望的那件事？",
                     "这段关系里，您最希望对方改变的是什么？",
                 ],
-                compact,
-                f"friend-question:{mode}",
+                context_text,
+                f"friend-question:{mode}:{state.turn_count}",
+                state,
             )
             action = _pick_reply_variant(
                 [
                     "可以先写清自己能接受的边界，以及下一次准备怎么回应。",
                     "可以先用一句不带指责的话说出自己的感受。",
                 ],
-                compact,
-                f"friend-action:{mode}",
+                context_text,
+                f"friend-action:{mode}:{state.turn_count}",
             )
             return f"听起来{opener}{action}{question}"
-        if any(term in compact for term in relationship_subjects) and any(
-            term in compact for term in relationship_context
+        if any(term in context_text for term in relationship_subjects) and any(
+            term in context_text for term in relationship_context
         ):
             opener = _pick_reply_variant(
                 [
@@ -2531,81 +2633,84 @@ class AgentAdapter:
                     "亲近关系里一旦期待不一致，就会让人反复猜测，也确实很耗神。",
                     "这段关系让您放不下，通常不只是某一句话，而是背后的不确定感。",
                 ],
-                compact,
-                f"relationship:{mode}",
+                context_text,
+                f"relationship:{mode}:{state.turn_count}",
             )
-            question = _pick_reply_variant(
+            question = _pick_question_variant(
                 [
                     "您最想先确认的是对方哪些具体表现？",
                     "最近哪一次互动最让您反复琢磨？",
                     "您更想先理清对方的态度，还是自己的边界？",
                 ],
-                compact,
-                f"relationship-question:{mode}",
+                context_text,
+                f"relationship-question:{mode}:{state.turn_count}",
+                state,
             )
             action = _pick_reply_variant(
                 [
                     "可以先记录最近一次具体互动，分清事实、对方态度和自己的边界。",
                     "可以先把最想沟通的一件事写成一句具体的话。",
                 ],
-                compact,
-                f"relationship-action:{mode}",
+                context_text,
+                f"relationship-action:{mode}:{state.turn_count}",
             )
             return f"听起来{opener}{action}{question}"
-        if any(term in compact for term in identity_terms):
+        if any(term in context_text for term in identity_terms):
             opener = _pick_reply_variant(
                 [
                     "性取向和自我认同通常要看长期感受，不能凭一句话下结论。",
                     "对自我认同感到不确定很常见，不需要急着给自己贴上标签。",
                     "理解自己的吸引和亲密需求需要时间，反复想也很正常。",
                 ],
-                compact,
-                f"identity:{mode}",
+                context_text,
+                f"identity:{mode}:{state.turn_count}",
             )
-            question = _pick_reply_variant(
+            question = _pick_question_variant(
                 [
                     "您更想先梳理过去的经历，还是现在的不确定感？",
                     "您最希望先弄清的是吸引体验、亲密需求，还是身份标签？",
                     "最近是什么事情让您开始认真考虑这个问题？",
                 ],
-                compact,
-                f"identity-question:{mode}",
+                context_text,
+                f"identity-question:{mode}:{state.turn_count}",
+                state,
             )
             action = _pick_reply_variant(
                 [
                     "可以先记录不同阶段的吸引、亲密需求和舒适感，不急着贴标签。",
                     "可以先观察哪些关系让您感到安全和自然。",
                 ],
-                compact,
-                f"identity-action:{mode}",
+                context_text,
+                f"identity-action:{mode}:{state.turn_count}",
             )
             return f"听起来{opener}{action}{question}"
-        if any(term in compact for term in anxiety_terms):
+        if any(term in context_text for term in anxiety_terms):
             opener = _pick_reply_variant(
                 [
                     "总觉得别人注意自己时，注意力会更紧张，也更难自然放松。",
                     "被注视感会让人紧绷，甚至开始回避原本能做的事。",
                     "这种担心不是矫情，它会真实地消耗注意力和安全感。",
                 ],
-                compact,
-                f"social-anxiety:{mode}",
+                context_text,
+                f"social-anxiety:{mode}:{state.turn_count}",
             )
-            question = _pick_reply_variant(
+            question = _pick_question_variant(
                 [
                     "这种情况通常在哪些场合最明显？",
                     "最近哪一次让您最强烈地觉得别人都在看您？",
                     "紧张出现时，您通常能继续待在那里，还是会想马上离开？",
                 ],
-                compact,
-                f"social-anxiety-question:{mode}",
+                context_text,
+                f"social-anxiety-question:{mode}:{state.turn_count}",
+                state,
             )
             action = _pick_reply_variant(
                 [
                     "可以先把最紧张的场合、身体反应和回避动作记下来。",
                     "可以先从停留几分钟开始，不要求自己一次就完全不紧张。",
                 ],
-                compact,
-                f"social-anxiety-action:{mode}",
+                context_text,
+                f"social-anxiety-action:{mode}:{state.turn_count}",
             )
             return f"听起来{opener}{action}{question}"
         opener = _pick_reply_variant(
@@ -2615,44 +2720,46 @@ class AgentAdapter:
                 "您不是随便问问，这件事背后应该有真实的压力和困扰。",
                 "这份困扰持续存在时，人会很累，也需要把最卡住的一点说清楚。",
             ],
-            compact,
-            f"general:{mode}",
+            context_text,
+            f"general:{mode}:{state.turn_count}",
         )
         if mode == "companion":
-            question = _pick_reply_variant(
+            question = _pick_question_variant(
                 [
                     "您愿意先从最近一次发生时的具体情况说起吗？",
                     "您更想先说说发生了什么，还是当时的感受？",
                     "这件事里，最让您放不下的是哪一刻？",
                 ],
-                compact,
-                f"general-companion-question:{mode}",
+                context_text,
+                f"general-companion-question:{mode}:{state.turn_count}",
+                state,
             )
             action = _pick_reply_variant(
                 [
                     "可以先从写下具体场景开始，不用一次想清全部。",
                     "可以先找一位信任的人说一句“我最近有件事想不通”。",
                 ],
-                compact,
-                f"general-companion-action:{mode}",
+                context_text,
+                f"general-companion-action:{mode}:{state.turn_count}",
             )
             return f"听起来{opener}{action}{question}"
-        question = _pick_reply_variant(
+        question = _pick_question_variant(
             [
                 "您最希望先讲清楚的是发生了什么，还是当时最难受的感受？",
                 "这件事目前最影响您的是情绪、关系，还是日常状态？",
                 "您希望我先听您完整说说，还是一起理出一个下一步？",
             ],
-            compact,
-            f"general-interview-question:{mode}",
+            context_text,
+            f"general-interview-question:{mode}:{state.turn_count}",
+            state,
         )
         action = _pick_reply_variant(
             [
                 "可以先从最小的一步开始：写下具体场景，或联系一位可信任的人。",
                 "可以先把最影响生活的一点记下来，再决定下一步。",
             ],
-            compact,
-            f"general-interview-action:{mode}",
+            context_text,
+            f"general-interview-action:{mode}:{state.turn_count}",
         )
         return f"听起来{opener}{action}{question}"
 

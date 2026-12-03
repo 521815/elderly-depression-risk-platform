@@ -113,6 +113,26 @@ class PsyQAEvaluationTests(unittest.TestCase):
         self.assertFalse(continued["repeated_question"])
         self.assertTrue(continued["passed"])
 
+    def test_detail_followup_allows_repeated_safety_check_only_for_crisis(self):
+        first = "请先确认孩子现在是否安全，并马上联系家人和医生。"
+        repeated = "请先确认孩子现在是否安全，并马上联系家人和医生。"
+
+        crisis = psyqa_eval._evaluate_detail_followup(
+            first,
+            repeated,
+            "孩子仍在说不想活。",
+            allow_repeated_question=True,
+        )
+        ordinary = psyqa_eval._evaluate_detail_followup(
+            first,
+            repeated,
+            "我最近一直想不通。",
+            allow_repeated_question=False,
+        )
+
+        self.assertTrue(crisis["passed"])
+        self.assertFalse(ordinary["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()
