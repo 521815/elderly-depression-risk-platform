@@ -174,7 +174,7 @@ CUE_RULES: list[tuple[str, list[str]]] = [
     ("睡眠差", ["失眠", "睡不着", "睡不好", "半夜醒", "醒得早", "多梦", "没精神", "入睡难"]),
     ("兴趣减退", ["没意思", "没兴趣", "提不起兴趣", "什么都不想做", "不想做事", "提不起劲", "不想动", "不想出门", "不爱说话", "没劲"]),
     ("情绪低落", ["难过", "伤心", "低落", "烦", "心里堵", "难受", "哭", "压抑", "开心不起来"]),
-    ("躯体不适", ["疼", "痛", "乏力", "没力气", "没有力气", "吃不下", "没胃口", "胃口", "头晕", "心慌", "胸闷", "身体不舒服", "肩膀", "肩", "脖子", "颈椎", "腰", "背", "膝盖", "关节", "髋", "肚子", "胃", "胸口", "手臂", "手指", "腿", "脚踝", "脚", "牙"]),
+    ("躯体不适", ["疼", "痛", "乏力", "没力气", "没有力气", "吃不下", "没胃口", "胃口不好", "胃口差", "头晕", "心慌", "胸闷", "身体不舒服", "肩膀", "肩", "脖子", "颈椎", "腰", "背", "膝盖", "关节", "髋", "肚子", "胃疼", "胃痛", "胃胀", "胃病", "胃不舒服", "胸口", "手臂", "手指", "腿", "脚踝", "脚", "牙"]),
     ("认知下降", ["记不住", "记性", "注意力", "脑子", "忘事", "糊涂", "反应慢"]),
     ("社交孤立", ["孤独", "孤单", "没人说话", "没人陪", "不出门", "见不到人", "一个人"]),
     ("保护因素", ["有人陪", "子女", "老伴", "朋友", "邻居", "散步", "活动", "有人说话", "医生", "吃药"]),
@@ -271,6 +271,33 @@ ACUTE_SLEEP_TERMS = [
     "晚上",
 ]
 
+RECOVERY_TERMS = [
+    "好多了",
+    "好一些",
+    "好转",
+    "缓解",
+    "轻多了",
+    "没事了",
+    "恢复",
+]
+
+HOBBY_TERMS = [
+    "健身",
+    "锻炼",
+    "下棋",
+    "听戏",
+    "唱歌",
+    "跳舞",
+    "广场舞",
+    "太极",
+    "散步",
+    "养花",
+    "画画",
+    "书法",
+    "钓鱼",
+    "旅游",
+]
+
 
 TOPIC_MAP = {
     "sleep": [
@@ -304,7 +331,20 @@ TOPIC_MAP = {
     "mood": ["难过", "伤心", "低落", "烦", "心里堵", "难受", "哭", "压抑", "情绪", "心情"],
     "somatic": ["疼", "痛", "乏力", "没力气", "没有力气", "吃不下", "没胃口", "胃口", "头晕", "心慌", "胸闷", "身体", "累", "病", "肩膀", "肩", "脖子", "颈椎", "腰", "背", "膝盖", "关节", "髋", "肚子", "胃", "胸口", "手臂", "手指", "腿", "脚踝", "脚", "牙"],
     "cognition": ["记不住", "记性", "注意力", "脑子", "忘事", "糊涂", "反应慢", "想不起来"],
-    "social": ["孤独", "孤单", "没人说话", "没人陪", "不出门", "朋友", "邻居", "家人", "子女", "一个人"],
+    "social": [
+        "孤独",
+        "孤单",
+        "没人说话",
+        "没人陪",
+        "不出门",
+        "朋友",
+        "邻居",
+        "家人",
+        "子女",
+        "孩子",
+        "一个人",
+        "没来看",
+    ],
     "negative_cognition": ["没盼头", "绝望", "没希望", "拖累", "负担", "对不起", "没用", "累赘", "活着没意思", "没有出路"],
     "safety": SAFETY_WORDS,
 }
@@ -659,9 +699,28 @@ TOPIC_PRIORITY = [
     "somatic",
 ]
 PROFESSIONAL_KEYWORDS = {
-    "falls": ["跌倒", "摔倒", "站不稳", "走路不稳"],
+    "falls": [
+        "跌倒",
+        "摔倒",
+        "摔了一跤",
+        "跌了一跤",
+        "站不稳",
+        "走路不稳",
+    ],
     "medication": ["吃药", "服药", "漏服", "停药", "药效", "药", "忘记吃"],
-    "medical_history": ["高血压", "糖尿病", "心脏病", "复诊", "住院"],
+    "medical_history": [
+        "高血压",
+        "血压高",
+        "血压不稳",
+        "担心血压",
+        "糖尿病",
+        "血糖高",
+        "血糖不稳",
+        "担心血糖",
+        "心脏病",
+        "复诊",
+        "住院",
+    ],
     "function": ["洗澡", "穿衣", "做饭", "上楼", "走路费劲"],
     "diet": ["体重下降", "体重减轻", "胃口", "吃不下", "吃得少"],
     "sensory": [
@@ -1075,6 +1134,13 @@ class AgentAdapter:
             state.last_reply = correction_reply
             return correction_reply
 
+        boundary_reply = self._handle_soft_conversation_boundary(state, text)
+        if boundary_reply:
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "conversation_boundary"
+            state.last_reply = boundary_reply
+            return boundary_reply
+
         acute_illness_reply = self._handle_acute_illness_sleep(
             state,
             text,
@@ -1086,6 +1152,20 @@ class AgentAdapter:
             self.last_fastpath_reason = "acute_illness_sleep"
             state.last_reply = acute_illness_reply
             return acute_illness_reply
+
+        contextual_reply = self._handle_positive_or_recovery_context(
+            state,
+            text,
+            mode,
+            analysis,
+        )
+        if contextual_reply:
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "positive_or_recovery_context"
+            state.last_reply = contextual_reply
+            return contextual_reply
+
+        self._clear_stale_topic_slot(state, analysis)
 
         pending_reply = self._handle_pending_slot(state, text, mode, analysis)
         if pending_reply:
@@ -1258,6 +1338,232 @@ class AgentAdapter:
             "如果感冒好转后睡眠仍然不好，再继续观察。"
             "感冒现在大概持续几天了？"
         )
+
+    def _handle_positive_or_recovery_context(
+        self,
+        state: InterviewState,
+        text: str,
+        mode: str,
+        analysis: UtteranceAnalysis,
+    ) -> str | None:
+        compact = re.sub(r"\s+", "", text)
+        previous = re.sub(r"\s+", "", state.previous_focus_text or "")
+        recovery = any(term in compact for term in RECOVERY_TERMS)
+        acute_context = any(term in compact for term in ACUTE_ILLNESS_TERMS) or (
+            recovery and any(term in previous for term in ACUTE_ILLNESS_TERMS)
+        )
+        if acute_context:
+            state.pending_slot = "core_somatic"
+            state.pending_topic = "somatic"
+            state.current_topic = "somatic"
+            state.general_medical_id = ""
+            state.general_medical_title = ""
+            state.general_medical_question = ""
+            state.addressed_issues.add("acute_illness_context")
+            if recovery:
+                if "急性疾病后恢复" not in state.protective_factors:
+                    state.protective_factors.append("急性疾病后恢复")
+                return (
+                    "那就好，感冒好转后还有点乏力很常见，先不把它当成情绪或兴趣的变化。"
+                    "现在还有没有咳嗽、鼻塞或明显乏力？"
+                )
+            return (
+                "感冒时没力气很常见，先不急着把它解释成心情或兴趣变差。"
+                "现在主要是发热、咳嗽，还是整个人乏力？"
+            )
+
+        transient_previous = recovery and any(
+            marker in previous for marker in ["这两天", "家里有事", "事情", "临时"]
+        ) and any(
+            marker in previous for marker in ["烦", "难受", "压力", "情绪"]
+        )
+        if transient_previous:
+            state.pending_slot = "core_mood"
+            state.pending_topic = "mood"
+            state.current_topic = "mood"
+            state.covered.add("mood")
+            state.addressed_issues.add("mood_resolved_with_situation")
+            state.risk_cues = [
+                cue for cue in state.risk_cues if cue != "情绪低落"
+            ]
+            for key in ["duration", "functional_impact"]:
+                state.clinical_findings.pop(key, None)
+            try:
+                from elderly_depression.clinical_interview import (
+                    build_clinical_summary,
+                )
+
+                state.clinical_summary = build_clinical_summary(
+                    state.clinical_findings
+                )
+            except Exception:
+                pass
+            if "压力事件后恢复" not in state.protective_factors:
+                state.protective_factors.append("压力事件后恢复")
+            return (
+                "事情处理完、现在好多了，说明这份烦和具体事情有关，"
+                "先不把它当成持续低落。您现在心里基本平稳了吗？"
+            )
+
+        if recovery:
+            topic = state.pending_topic or state.current_topic
+            if topic not in VALID_TOPIC_KEYS:
+                topic = "somatic"
+            state.current_topic = topic
+            state.pending_topic = topic
+            state.pending_slot = f"core_{topic}"
+            state.addressed_issues.add(f"{topic}_reported_recovery")
+            if "近期症状缓解" not in state.protective_factors:
+                state.protective_factors.append("近期症状缓解")
+            questions = {
+                "sleep": "现在睡眠还有没有明显不好？",
+                "mood": "现在情绪还有没有明显低落或难受？",
+                "interest": "现在兴趣和劲头恢复了一些吗？",
+                "somatic": "现在身体还有没有明显不舒服？",
+                "cognition": "现在记性和注意力还有没有明显影响？",
+                "social": "现在还会不会觉得孤单或没人说话？",
+                "negative_cognition": "现在还会不会觉得生活没盼头或自己成了负担？",
+            }
+            return f"好些了就好。{questions.get(topic, '现在还有没有明显不适？')}"
+
+        hobby = next((term for term in HOBBY_TERMS if term in compact), "")
+        likes_hobby = hobby and (
+            "喜欢" in compact
+            or "爱做" in compact
+            or "愿意" in compact
+        ) and not any(
+            term in compact
+            for term in ["不喜欢", "不想", "没兴趣", "提不起"]
+        )
+        current_interest = any(
+            phrase in compact
+            for phrase in ["现在也喜欢", "还是喜欢", "还喜欢", "一直喜欢"]
+        )
+        if likes_hobby or current_interest:
+            state.pending_slot = "core_interest"
+            state.pending_topic = "interest"
+            state.current_topic = "interest"
+            if "兴趣保持" not in state.protective_factors:
+                state.protective_factors.append("兴趣保持")
+            if hobby:
+                state.user_facts["爱好"] = hobby
+                if any(marker in compact for marker in ["以前", "过去", "曾经"]) and not any(
+                    marker in compact
+                    for marker in ["现在", "还", "平时", "一直"]
+                ):
+                    return (
+                        f"以前喜欢{hobby}是很好的经历。"
+                        f"现在还有兴趣继续{hobby}吗？"
+                    )
+                return (
+                    f"喜欢{hobby}很好，说明您还有愿意投入的活动。"
+                    "最近还保持这个习惯吗？"
+                )
+            state.covered.add("interest")
+            state.addressed_issues.add("interest_positive")
+            state.risk_cues = [
+                cue for cue in state.risk_cues if cue != "兴趣减退"
+            ]
+            next_topic = self._next_uncovered(state, after="interest")
+            if next_topic:
+                return (
+                    "那就好，说明兴趣还在。\n\n"
+                    f"{self._ask_fresh_topic(state, next_topic.key)}"
+                )
+            return "那就好，说明您还有愿意做的事。"
+
+        positive_activity = any(
+            term in compact for term in ["精神不错", "有精神", "心情不错"]
+        ) and any(term in compact for term in ["出去", "走了走", "散步", "活动"])
+        if positive_activity:
+            state.pending_slot = "core_somatic"
+            state.pending_topic = "somatic"
+            state.current_topic = "somatic"
+            if "保持日常活动" not in state.protective_factors:
+                state.protective_factors.append("保持日常活动")
+            state.addressed_issues.add("positive_activity")
+            return (
+                "听您说精神不错，还出去走了走，这是很好的状态。"
+                "今天活动以后身体感觉怎么样？"
+            )
+        positive_general = any(
+            term in compact
+            for term in ["今天挺好", "今天不错", "精神不错", "状态不错", "心情不错"]
+        ) and not any(
+            term in compact
+            for term in [
+                "难受",
+                "烦",
+                "疼",
+                "睡不好",
+                "没力气",
+                "不想",
+                "孤单",
+                "低落",
+                "不舒服",
+            ]
+        )
+        if positive_general:
+            state.pending_slot = "core_mood"
+            state.pending_topic = "mood"
+            state.current_topic = "mood"
+            if "总体状态积极" not in state.protective_factors:
+                state.protective_factors.append("总体状态积极")
+            return "听起来今天状态不错。有没有什么让您觉得舒服的小事？"
+        return None
+
+    @staticmethod
+    def _handle_soft_conversation_boundary(
+        state: InterviewState,
+        text: str,
+    ) -> str | None:
+        compact = re.sub(r"\s+", "", text)
+        if not any(
+            phrase in compact
+            for phrase in ["不想说", "不想聊", "先不说", "别问这个"]
+        ):
+            return None
+        state.pending_slot = "alliance_repair"
+        state.pending_topic = state.current_topic
+        return (
+            "好，不勉强您说。我们可以先安静一会儿，"
+            "或者换一个轻松点的话题。您现在更想安静一下，还是换个话题？"
+        )
+
+    @staticmethod
+    def _clear_stale_topic_slot(
+        state: InterviewState,
+        analysis: UtteranceAnalysis,
+    ) -> None:
+        if not state.pending_topic:
+            return
+        focus = analysis.focus_text or analysis.text
+        compact = re.sub(r"\s+", "", focus)
+        if state.pending_slot and state.pending_slot.startswith("clinical_mood_"):
+            if any(
+                marker in compact
+                for marker in ["影响", "吃饭", "睡觉", "出门", "做事", "家务"]
+            ):
+                return
+        elif state.pending_slot in {
+            "help_triage",
+            "safety_followup",
+            "support_preference",
+            "alliance_repair",
+            "acute_illness_sleep",
+            "general_medical_followup",
+        }:
+            return
+        professional = AgentAdapter._professional_keyword_intent(focus)
+        mentioned = AgentAdapter._mentioned_topics(focus)
+        target_topic = (
+            PROFESSIONAL_PARENT_TOPICS.get(professional)
+            if professional
+            else (mentioned[0] if mentioned else "")
+        )
+        if target_topic and target_topic != state.pending_topic:
+            state.pending_slot = None
+            state.pending_topic = None
 
     def _intent_prediction(self, text: str, mode: str = "interview") -> dict | None:
         normalized = re.sub(r"\s+", "", text)
@@ -1615,7 +1921,10 @@ class AgentAdapter:
         text: str,
     ) -> str | None:
         compact = re.sub(r"\s+", "", text)
-        explicit = any(phrase in compact for phrase in EXPLICIT_CORRECTION_PHRASES)
+        current_analysis = analyze_utterance(text)
+        explicit = current_analysis.is_correction or any(
+            phrase in compact for phrase in EXPLICIT_CORRECTION_PHRASES
+        )
         positive_interest_correction = any(
             phrase in compact
             for phrase in [
@@ -1644,7 +1953,6 @@ class AgentAdapter:
             return None
 
         previous_focus = state.previous_focus_text
-        current_analysis = analyze_utterance(text)
         current_focus = current_analysis.focus_text or text
         current_topics = self._mentioned_topics(current_focus)
         prior_topics = self._mentioned_topics(previous_focus)
@@ -1657,6 +1965,55 @@ class AgentAdapter:
             state.current_topic = target_topic
             state.pending_topic = target_topic
             state.pending_slot = f"core_{target_topic}"
+            if target_topic == "sleep" and any(
+                term in current_focus
+                for term in ["早醒", "醒太早", "醒得早", "天没亮"]
+            ):
+                state.pending_slot = "core_sleep"
+                state.addressed_issues.add("sleep_early")
+                if "睡眠差" not in state.risk_cues:
+                    state.risk_cues.append("睡眠差")
+                return (
+                    "明白了，不是入睡困难，而是早上醒得太早。"
+                    "一般比计划起床早多久，醒了以后还能再睡着吗？"
+                )
+            if target_topic == "sleep" and any(
+                term in current_focus
+                for term in ["调整作息", "作息困难", "作息有困难", "作息没调整"]
+            ):
+                state.pending_slot = "sleep_schedule"
+                state.covered.add("sleep")
+                state.addressed_issues.add("sleep_rhythm")
+                return (
+                    "明白了，您睡眠本身还可以，真正想调整的是作息。"
+                    "可以先固定起床时间，起床后见见光，白天午睡不超过半小时；"
+                    "每两三天把上床时间提前十五分钟。先试一周，不用一次改太多。"
+                )
+            if any(
+                term in current_focus
+                for term in ["牙疼", "牙痛", "牙齿", "口腔"]
+            ) and any(
+                term in previous_focus
+                for term in ["吃不下", "胃口", "食欲", "饮食"]
+            ):
+                state.risk_cues = [
+                    cue for cue in state.risk_cues if cue != "饮食变化"
+                ]
+                state.clinical_findings.pop("appetite", None)
+                try:
+                    from elderly_depression.clinical_interview import (
+                        build_clinical_summary,
+                    )
+
+                    state.clinical_summary = build_clinical_summary(
+                        state.clinical_findings
+                    )
+                except Exception:
+                    pass
+                return (
+                    "明白了，不是胃口本身的问题，而是牙疼让您吃不了。"
+                    "牙疼持续几天了，吃东西时会不会更明显？"
+                )
             questions = {
                 "sleep": "是入睡困难、半夜容易醒，还是醒得太早？",
                 "interest": "最近是提不起兴趣，还是身体不方便？",
@@ -3003,7 +3360,18 @@ class AgentAdapter:
             else:
                 state.pending_slot = f"professional_{intent}"
             cue = PROFESSIONAL_CUE_MAP.get(intent)
-            if cue and cue not in state.risk_cues:
+            positive_diet = intent == "diet" and any(
+                phrase in focus
+                for phrase in [
+                    "胃口好",
+                    "食欲好",
+                    "吃得下",
+                    "体重稳定",
+                    "体重没变",
+                    "胃口正常",
+                ]
+            )
+            if cue and cue not in state.risk_cues and not positive_diet:
                 state.risk_cues.append(cue)
         return response
 
@@ -3170,6 +3538,10 @@ class AgentAdapter:
         analysis: UtteranceAnalysis,
     ) -> None:
         focus = analysis.focus_text or text
+        social_context = any(
+            marker in focus
+            for marker in ["一个人", "没人说话", "没人陪", "孤单", "孤独", "没来看"]
+        )
         for label, words in CUE_RULES:
             if label == "保护因素":
                 if (
@@ -3182,6 +3554,11 @@ class AgentAdapter:
                     state.protective_factors.append(label)
                 continue
             if label in state.risk_cues:
+                continue
+            if label == "兴趣减退" and social_context and not any(
+                marker in focus
+                for marker in ["没意思", "没兴趣", "提不起兴趣", "没劲"]
+            ):
                 continue
             if has_any_unnegated_keyword(focus, words):
                 state.risk_cues.append(label)
@@ -3400,6 +3777,19 @@ class AgentAdapter:
                     found.append(key)
             elif has_any_unnegated_keyword(text, TOPIC_MAP.get(key, [])):
                 found.append(key)
+        social_markers = [
+            "一个人",
+            "没人说话",
+            "没人陪",
+            "孤单",
+            "孤独",
+        ]
+        if "social" in found and any(
+            marker in text for marker in social_markers
+        ):
+            found.remove("social")
+            insertion = 1 if found and found[0] == "safety" else 0
+            found.insert(insertion, "social")
         return found
 
     @staticmethod
@@ -3465,6 +3855,10 @@ class AgentAdapter:
                 prediction
                 and prediction.get("confidence", 0) >= INTENT_FASTPATH_THRESHOLD
                 and prediction.get("topic") in VALID_TOPIC_KEYS
+                and has_any_unnegated_keyword(
+                    focus,
+                    TOPIC_MAP.get(str(prediction.get("topic")), []),
+                )
             ):
                 mentioned = [prediction["topic"]]
         active = self._select_topic(

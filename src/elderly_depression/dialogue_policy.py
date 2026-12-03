@@ -635,11 +635,34 @@ def build_policy_response(
         )
     if topic == "falls" and any(
         term in compact
-        for term in ["站不稳", "跌倒", "摔倒", "头晕", "怕摔"]
+        for term in ["摔了一跤", "跌了一跤", "刚摔", "摔倒"]
+    ):
+        return (
+            "摔了一跤先别急着继续活动，我需要先确认有没有受伤。"
+            "现在有没有明显疼痛、肿胀，或者站不起来？"
+        )
+    if topic == "falls" and any(
+        term in compact
+        for term in ["站不稳", "跌倒", "头晕", "怕摔"]
     ):
         return (
             "站不稳又担心跌倒，先不要硬撑。是在起床、洗澡还是走路时更明显？"
             "先清理地面障碍、增加照明，起身和转身慢一点。"
+        )
+    if topic == "diet" and any(
+        phrase in compact
+        for phrase in [
+            "胃口好",
+            "食欲好",
+            "吃得下",
+            "体重稳定",
+            "体重没变",
+            "胃口正常",
+        ]
+    ):
+        return (
+            "胃口和体重稳定是好事，说明近期营养状态暂时没有明显下降。"
+            "最近饮食上有没有什么变化？"
         )
     if topic == "diet" and any(
         term in compact
