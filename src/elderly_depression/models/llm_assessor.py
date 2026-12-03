@@ -17,6 +17,7 @@ from .fusion import load_weights, predict_with_weights, prepare_variant_weights
 
 FUSION_WEIGHTS_JSON = OUTPUT_DIR / "fusion_models" / "fusion_weights.json"
 CONTEXT_COMPONENT_JSON = OUTPUT_DIR / "context_component_learning.json"
+TEXT_RISK_FLOOR = 0.10
 
 
 LANGUAGE_CUE_RULES = [
@@ -168,6 +169,19 @@ class DialogueAssessor:
             "fusion_variant": variant or "literature_prior",
             "fusion_weights": used_weights,
             "language_cues": cues,
+            "language_cue_count": len(cues),
+            "text_risk_note": (
+                "已识别语言线索，语言风险分已结合线索置信度。"
+                if cues
+                else (
+                    "尚无有效用户对话，语言风险不参与确定性判断。"
+                    if text_df.empty
+                    else (
+                        "未发现明确负面语言线索；规则模型保留最低不确定性，"
+                        "不等同于 0%。"
+                    )
+                )
+            ),
             "disclaimer": "仅用于科研风险筛查，不构成医学诊断。",
         }
         if self.llm_complete is not None:
@@ -236,7 +250,12 @@ class DialogueAssessor:
             )
             if self_harm > 0:
                 cue_bonus += 0.25
-            rule_risk = _clamp(base + cue_bonus)
+            # No lexicon hit cannot establish zero risk in a short dialogue.
+            rule_risk = _clamp(
+                base + cue_bonus,
+                low=TEXT_RISK_FLOOR,
+                high=1.0,
+            )
 
         if not language_cues:
             return rule_risk

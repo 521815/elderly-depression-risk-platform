@@ -7,7 +7,10 @@ import numpy as np
 import pandas as pd
 
 from elderly_depression.models.fusion import train_fusion
-from elderly_depression.models.llm_assessor import DialogueAssessor
+from elderly_depression.models.llm_assessor import (
+    TEXT_RISK_FLOOR,
+    DialogueAssessor,
+)
 
 
 class FusionTests(unittest.TestCase):
@@ -82,6 +85,9 @@ class FusionTests(unittest.TestCase):
         )
         self.assertEqual(base["text_method"], "rule")
         self.assertEqual(enhanced["text_method"], "rule_llm")
+        self.assertGreaterEqual(base["text_risk"], TEXT_RISK_FLOOR)
+        self.assertEqual(base["language_cue_count"], 0)
+        self.assertIn("不等同于 0%", base["text_risk_note"])
         self.assertGreater(enhanced["text_risk"], base["text_risk"])
 
 

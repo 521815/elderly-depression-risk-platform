@@ -992,6 +992,46 @@ def _positive_topic_answer(
     return None
 
 
+def _topic_from_question(question: str) -> str | None:
+    compact = re.sub(r"\s+", "", question or "")
+    if any(
+        marker in compact
+        for marker in ["负担", "累赘", "没盼头", "自责", "没用"]
+    ):
+        return "negative_cognition"
+    if any(
+        marker in compact
+        for marker in ["情绪", "心里堵", "难受", "低落", "掉眼泪"]
+    ):
+        return "mood"
+    if any(
+        marker in compact
+        for marker in ["记性", "注意力", "忘事", "记不住"]
+    ):
+        return "cognition"
+    if any(
+        marker in compact
+        for marker in ["睡眠", "睡觉", "入睡", "夜里", "白天精神", "睡得好"]
+    ):
+        return "sleep"
+    if any(
+        marker in compact
+        for marker in ["兴趣", "喜欢的事", "愿意做"]
+    ):
+        return "interest"
+    if any(
+        marker in compact
+        for marker in ["见面", "通电话", "有人说话", "孤单", "没人理解"]
+    ):
+        return "social"
+    if any(
+        marker in compact
+        for marker in ["身体", "疼痛", "乏力", "胃口", "不舒服"]
+    ):
+        return "somatic"
+    return None
+
+
 def _normalise_for_repetition(text: str) -> str:
     return re.sub(r"[\s，,。！!？?、；;：:\"'“”‘’（）()]", "", text or "")
 
@@ -1839,6 +1879,7 @@ class AgentAdapter:
         positive_compact = compact[1:] if compact.startswith("也") else compact
         fallback_topic = state.pending_topic or state.current_topic
         detected_topic = _positive_topic_answer(text, fallback_topic)
+        question_topic = _topic_from_question(state.last_reply)
         exact_positive = (
             positive_compact in POSITIVE_SHORT_ANSWERS
             and len(compact) <= 12
@@ -1849,11 +1890,20 @@ class AgentAdapter:
         )
         if not exact_positive and not detected_topic:
             return None
-        topic = detected_topic or fallback_topic
+        topic = detected_topic or question_topic or fallback_topic
         if topic not in VALID_TOPIC_KEYS:
             topic = "sleep"
         if topic == "sleep":
-            if "sleep_positive" not in state.addressed_issues:
+            last_question = state.last_reply or ""
+            daytime_followup = "白天精神" in last_question
+            if daytime_followup:
+                state.covered.add("sleep")
+                state.addressed_issues.add("sleep_quality")
+                state.pending_slot = None
+                state.pending_topic = None
+                if "睡眠无明显困扰" not in state.protective_factors:
+                    state.protective_factors.append("睡眠无明显困扰")
+            elif "sleep_positive" not in state.addressed_issues:
                 state.pending_slot = "core_sleep"
                 state.pending_topic = "sleep"
                 state.current_topic = "sleep"
@@ -1861,10 +1911,11 @@ class AgentAdapter:
                 if "睡眠无明显困扰" not in state.protective_factors:
                     state.protective_factors.append("睡眠无明显困扰")
                 return "明白，睡眠还可以。白天精神怎么样？"
-            state.covered.add("sleep")
-            state.addressed_issues.add("sleep_quality")
-            state.pending_slot = None
-            state.pending_topic = None
+            else:
+                state.covered.add("sleep")
+                state.addressed_issues.add("sleep_quality")
+                state.pending_slot = None
+                state.pending_topic = None
         else:
             state.covered.add(topic)
             state.addressed_issues.add(f"{topic}_positive")

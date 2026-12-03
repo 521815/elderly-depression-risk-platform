@@ -5040,10 +5040,12 @@ def assessment_report_markdown(
         "",
         "| 信号 | 风险 |",
         "| --- | ---: |",
-        f"| 语言线索 | {float(result.get('text_risk', 0)):.0%} |",
+        f"| 语言风险 | {float(result.get('text_risk', 0)):.0%} |",
         f"| 量表风险 | {float(result.get('scale_risk', 0)):.0%} |",
         f"| 背景 / 共病 | {float(result.get('context_risk', 0)):.0%} |",
     ]
+    if result.get("text_risk_note"):
+        lines.append(f"| 语言说明 | {result['text_risk_note']} |")
     if result.get("expression_risk") is not None:
         lines.append(f"| 表情 / 行为 | {float(result['expression_risk']):.0%} |")
     if result.get("mpdd_risk") is not None:
@@ -6274,7 +6276,7 @@ def render_assessment(api_key: str) -> None:
             st.markdown("#### 风险构成")
             scale_level_cn = SCALE_LEVEL_LABELS.get(result.get("scale_level"), result.get("scale_level"))
             factor_items = [
-                ("语言线索", float(result["text_risk"]), "#0f766e"),
+                ("语言风险", float(result["text_risk"]), "#0f766e"),
                 ("量表风险", float(result["scale_risk"]), "#b7863e"),
                 ("背景 / 共病", float(result["context_risk"]), "#55788a"),
             ]
@@ -6292,6 +6294,8 @@ def render_assessment(api_key: str) -> None:
                     f"</div>",
                     unsafe_allow_html=True,
                 )
+            if result.get("text_risk_note"):
+                st.caption(str(result["text_risk_note"]))
             st.markdown(
                 f'<div class="scale-score-inline"><span>量表得分</span>'
                 f'<strong>{result["scale_score"]}</strong>'

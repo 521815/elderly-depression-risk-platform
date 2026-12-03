@@ -209,6 +209,75 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertNotIn("最近白天精神怎么样", second)
         self.assertGreaterEqual(len(second), 5)
 
+    def test_positive_answer_to_daytime_question_does_not_restart_sleep(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-positive-daytime-answer"
+        state = agent._session(session, {"mode": "interview"})
+        state.current_topic = "sleep"
+        state.pending_topic = "sleep"
+        state.pending_slot = "core_sleep"
+        state.addressed_issues.add("sleep_positive")
+        state.last_reply = (
+            "听起来还不错。睡眠稳一些，白天也更有精神。"
+            "最近白天精神怎么样？"
+        )
+
+        reply = agent.chat(
+            [{"role": "user", "text": "精神还可以"}],
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("睡眠没有明显困扰", reply)
+        self.assertIn("以前喜欢做的事", reply)
+        self.assertNotIn("白天精神怎么样", reply)
+        self.assertIn(
+            "sleep",
+            agent.snapshot(
+                {"mode": "interview"},
+                session_id=session,
+            )["covered_topics"],
+        )
+
+    def test_positive_short_answers_follow_each_current_question(self):
+        cases = [
+            ("mood", "最近情绪有没有持续低落或难受？", "情绪没有明显低落"),
+            ("interest", "以前喜欢做的事，现在还有兴趣吗？", "兴趣还在"),
+            ("somatic", "最近身体上有持续疼痛或乏力吗？", "没有明显身体不适"),
+            ("cognition", "最近记事情和注意力有没有明显变化？", "记性和注意力还可以"),
+            ("social", "最近一周有没有和熟悉的人见面？", "社交状态还可以"),
+            (
+                "negative_cognition",
+                "最近有没有觉得自己成了负担或生活没盼头？",
+                "没有明显无望或自责",
+            ),
+        ]
+        for topic, question, acknowledgement in cases:
+            with self.subTest(topic=topic):
+                agent = AgentAdapter(api_key=None)
+                session = f"scenario-positive-{topic}"
+                state = agent._session(session, {"mode": "interview"})
+                state.current_topic = topic
+                state.pending_topic = topic
+                state.pending_slot = f"core_{topic}"
+                state.last_reply = question
+
+                reply = agent.chat(
+                    [{"role": "user", "text": "还可以"}],
+                    {"mode": "interview"},
+                    session_id=session,
+                )
+
+                self.assertIn(acknowledgement, reply)
+                self.assertNotIn(question, reply)
+                self.assertIn(
+                    topic,
+                    agent.snapshot(
+                        {"mode": "interview"},
+                        session_id=session,
+                    )["covered_topics"],
+                )
+
     def test_consecutive_negative_answers_stop_topic_loop(self):
         agent = AgentAdapter(api_key=None)
         session = "scenario-negative-loop"
