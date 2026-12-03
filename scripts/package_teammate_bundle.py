@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import stat
 import subprocess
@@ -13,6 +14,11 @@ from pathlib import Path
 
 
 PROJECT = Path(__file__).resolve().parents[1]
+CHARLS_SOURCE = (
+    PROJECT.parent
+    / "中国健康与养老追踪调查数据库（2011-2020官网原始数据初步清洗后）"
+)
+CMDC_SOURCE = PROJECT.parent / "新数据集1"
 TOP_LEVEL_FILES = [
     ".env.example",
     ".gitignore",
@@ -56,6 +62,22 @@ IGNORE_NAMES = {
     ".venv",
 }
 IGNORE_SUFFIXES = {".pyc", ".pyo", ".log", ".docx", ".pptx"}
+PRIVATE_DATA_NAMES = {
+    "auth.sqlite",
+    "user_records.sqlite",
+    "账号清单.txt",
+    "账号密码记录.txt",
+    "user_records",
+}
+PRIVATE_OUTPUT_NAMES = {
+    "archive",
+    "desktop_app.lock",
+    "desktop_backend.log",
+    "desktop_webapp.log",
+    "frontend_main.png",
+    "jobs_history.jsonl",
+    "webapp.log",
+}
 
 
 def _ignore(directory: str, names: list[str]) -> set[str]:
@@ -109,6 +131,66 @@ def _copy_source(destination: Path) -> None:
     (destination / "browse").mkdir(exist_ok=True)
 
 
+def _link_or_copy(source: str, destination: str, **_: object) -> str:
+    try:
+        os.link(source, destination)
+    except OSError:
+        return shutil.copy2(source, destination)
+    return destination
+
+
+def _copy_authorized_data(destination: Path) -> None:
+    target_data = destination / "data"
+    target_data.mkdir(exist_ok=True)
+    for source in sorted((PROJECT / "data").iterdir()):
+        if source.name in PRIVATE_DATA_NAMES:
+            continue
+        target = target_data / source.name
+        if source.is_dir():
+            shutil.copytree(
+                source,
+                target,
+                copy_function=_link_or_copy,
+                ignore=_ignore,
+                dirs_exist_ok=True,
+            )
+        else:
+            _link_or_copy(str(source), str(target))
+
+    legacy_charls = target_data / "charls" / "legacy"
+    if CHARLS_SOURCE.exists() and not legacy_charls.exists():
+        shutil.copytree(
+            CHARLS_SOURCE,
+            legacy_charls,
+            copy_function=_link_or_copy,
+            ignore=_ignore,
+        )
+    cmdc = target_data / "cmdc"
+    if CMDC_SOURCE.exists() and not cmdc.exists():
+        shutil.copytree(
+            CMDC_SOURCE,
+            cmdc,
+            copy_function=_link_or_copy,
+            ignore=_ignore,
+        )
+
+    target_output = destination / "output"
+    target_output.mkdir(exist_ok=True)
+    for source in sorted((PROJECT / "output").iterdir()):
+        if source.name in PRIVATE_OUTPUT_NAMES or source.suffix == ".log":
+            continue
+        target = target_output / source.name
+        if source.is_dir():
+            shutil.copytree(
+                source,
+                target,
+                copy_function=_link_or_copy,
+                ignore=_ignore,
+            )
+        else:
+            _link_or_copy(str(source), str(target))
+
+
 def _requirements_for_teammates() -> str:
     """Keep the teammate setup install lighter than optional research extras."""
     required = []
@@ -122,7 +204,14 @@ def _requirements_for_teammates() -> str:
     return "\n".join(required) + "\n"
 
 
-def _setup_script() -> str:
+def _setup_script(include_authorized_data: bool = False) -> str:
+    data_append = ""
+    if include_authorized_data:
+        data_append = (
+            "printf '\\nCHARLS_ROOT=%s\\nCMDC_ROOT=%s\\nMPDD_ROOT=%s\\n' "
+            '"$PROJECT/data/charls/legacy" "$PROJECT/data/cmdc" '
+            '"$PROJECT/data/mpdd" >> "$PROJECT/.env"'
+        )
     return r"""#!/bin/bash
 set -euo pipefail
 
@@ -170,11 +259,12 @@ if [ ! -f "$PROJECT/.env" ]; then
   fi
   PROJECT="$PROJECT" ADMIN_PASSWORD="$ADMIN_PASSWORD" USER_PASSWORD="$USER_PASSWORD" \
     "$PROJECT/.venv/bin/python" -c 'import os; from pathlib import Path; Path(os.environ["PROJECT"]).joinpath(".env").write_text("\n".join(["DEFAULT_ADMIN_USERNAME=mintz", "DEFAULT_ADMIN_PASSWORD=" + os.environ["ADMIN_PASSWORD"], "DEFAULT_USER_USERNAME=careuser01", "DEFAULT_USER_PASSWORD=" + os.environ["USER_PASSWORD"], ""]), encoding="utf-8")'
+  AUTHORIZED_DATA_APPEND
   chmod 600 "$PROJECT/.env"
 fi
 
 osascript -e 'display dialog "环境配置完成。以后可直接双击“老年抑郁风险筛查.app”。" buttons {"好"} default button 1 with icon note'
-"""
+""".replace("AUTHORIZED_DATA_APPEND", data_append)
 
 
 def _launch_script() -> str:
@@ -198,6 +288,22 @@ fi
 export PATH="$(dirname "$PYTHON"):/usr/bin:/bin:/usr/sbin:/sbin"
 export ELDERLY_APP_BUNDLE_ID="com.elderly.depression.teammate"
 exec "$PYTHON" "$PROJECT/scripts/desktop_app.py"
+"""
+
+
+def _edit_env_script() -> str:
+    return r"""#!/bin/bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+PROJECT="$ROOT/source"
+
+if [ ! -f "$PROJECT/.env" ]; then
+  osascript -e 'display dialog "账号配置尚未创建。请先双击“首次配置运行环境.command”。" buttons {"好"} default button 1 with icon note'
+  exit 1
+fi
+
+open -e "$PROJECT/.env"
 """
 
 
@@ -261,16 +367,23 @@ def _build_app(package_root: Path) -> Path:
     return app
 
 
-def _readme() -> str:
-    return """# 老年抑郁风险预测大模型：组员交付包
+def _readme(include_authorized_data: bool = False) -> str:
+    data_text = (
+        "包含 CHARLS、MPDD、CMDC、MODMA 授权数据和当前可运行模型。"
+        if include_authorized_data
+        else "不包含 CHARLS、MPDD、CMDC、MODMA 原始数据。"
+    )
+    return f"""# 老年抑郁风险预测大模型：组员交付包
 
 ## 包内内容
 
 - `source/`：完整程序源码、前端、后端、对话 Agent、测试和公开文档
 - `老年抑郁风险筛查.app`：便携桌面入口
 - `首次配置运行环境.command`：一次性安装 Python 依赖并创建本地账号
+- `编辑账号配置.command`：打开隐藏的 `.env` 配置
 - `启动程序.command`：源码方式启动，便于开发调试
 - `requirements-runtime.txt`：运行桌面程序所需依赖
+- 授权数据：{data_text}
 
 ## 首次运行
 
@@ -279,11 +392,13 @@ def _readme() -> str:
 3. 按提示设置管理员密码和普通用户体验账号密码。
 4. 配置完成后，双击 `老年抑郁风险筛查.app`。
 
+`.env` 是隐藏的文本配置文件，不需要双击，也不能把 `.env.example` 直接改后缀当成配置。首次配置脚本会自动创建它；以后需要查看配置，双击 `编辑账号配置.command`。
+
 如果 macOS 提示来源未知，请在 Finder 中右键 App，选择“打开”。
 
 ## 数据与隐私
 
-压缩包不包含 CHARLS、MPDD、CMDC、MODMA 原始数据，也不包含项目负责人的账号库、API Key、论文和受许可约束的模型权重。数据需要由具备相应权限的组员通过项目约定的本机目录接入。
+本交付包仅供项目组内部使用。{data_text} 不包含项目负责人的账号库、API Key 和个人对话记录，也不包含论文、导师汇报材料。
 
 ## 开发启动
 
@@ -336,6 +451,11 @@ def main() -> None:
         "--output",
         default=str(Path.home() / "Desktop" / "老年抑郁风险预测大模型_组员交付包_20261203.zip"),
     )
+    parser.add_argument(
+        "--include-authorized-data",
+        action="store_true",
+        help="Include CHARLS/MPDD/CMDC/MODMA and runnable model artifacts",
+    )
     args = parser.parse_args()
     output = Path(args.output)
     build_root = Path("/tmp") / "elderly-depression-teammate-package"
@@ -346,22 +466,45 @@ def main() -> None:
     package_root.mkdir(parents=True)
 
     _copy_source(package_root / "source")
+    if args.include_authorized_data:
+        _copy_authorized_data(package_root / "source")
     (package_root / "requirements-runtime.txt").write_text(
         _requirements_for_teammates(),
         encoding="utf-8",
     )
     _write_executable(
         package_root / "首次配置运行环境.command",
-        _setup_script(),
+        _setup_script(args.include_authorized_data),
+    )
+    _write_executable(
+        package_root / "编辑账号配置.command",
+        _edit_env_script(),
     )
     _write_executable(package_root / "启动程序.command", _launch_script())
     (package_root / "README_组员使用说明.md").write_text(
-        _readme(),
+        _readme(args.include_authorized_data),
         encoding="utf-8",
     )
     app = _build_app(package_root)
     subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
     _zip_tree(package_root, output)
+    included = [
+        "source code",
+        "portable desktop app",
+        "setup and launch scripts",
+        "public docs",
+        "dialogue runtime models",
+    ]
+    excluded = [
+        "account databases",
+        "API keys",
+        "personal dialogue records",
+        "papers",
+    ]
+    if args.include_authorized_data:
+        included.append("authorized CHARLS/MPDD/CMDC/MODMA data and model artifacts")
+    else:
+        excluded.append("authorized research data and licensed model weights")
     manifest = {
         "archive": str(output),
         "size_bytes": output.stat().st_size,
@@ -370,20 +513,8 @@ def main() -> None:
             for path in (package_root / "source").rglob("*")
             if path.is_file()
         ),
-        "included": [
-            "source code",
-            "portable desktop app",
-            "setup and launch scripts",
-            "public docs",
-            "dialogue runtime models",
-        ],
-        "excluded": [
-            "raw data",
-            "account databases",
-            "API keys",
-            "papers",
-            "licensed model weights",
-        ],
+        "included": included,
+        "excluded": excluded,
     }
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
 
