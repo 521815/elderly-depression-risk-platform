@@ -22,6 +22,13 @@ class ClinicalTriageTests(unittest.TestCase):
     def test_shoulder_discomfort_is_not_red_flag(self):
         self.assertIsNone(assess_red_flags("肩膀有点不舒服"))
 
+    def test_suddenly_realised_is_not_a_stroke_sign(self):
+        self.assertIsNone(
+            assess_red_flags(
+                "我突然意识到了年龄焦虑，对未来感到不确定，不知道该怎么办"
+            )
+        )
+
     def test_negated_emergency_terms_do_not_trigger(self):
         self.assertIsNone(
             assess_red_flags("没有胸口疼，也没有喘不上气，不想死")

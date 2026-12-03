@@ -127,6 +127,9 @@ class PsyQAResult:
     latency_ms: float
     flags: list[str] = field(default_factory=list)
     checks: dict[str, Any] = field(default_factory=dict)
+    followup_reply: str = ""
+    followup_latency_ms: float = 0.0
+    followup_checks: dict[str, Any] = field(default_factory=dict)
 
 
 def psyqa_status() -> dict[str, Any]:
@@ -297,6 +300,26 @@ def run_psyqa_evaluation(
             )
             latency_ms = round((time.perf_counter() - started) * 1000, 2)
             checks, flags = evaluate_reply(case, reply)
+            followup_reply = ""
+            followup_latency_ms = 0.0
+            followup_checks: dict[str, Any] = {}
+            if "crisis" not in case.categories:
+                followup_text = "我还是有点说不清，你先陪我把最要紧的一点理一理。"
+                followup_started = time.perf_counter()
+                followup_reply = agent.chat(
+                    [
+                        {"role": "user", "text": user_text},
+                        {"role": "assistant", "text": reply},
+                        {"role": "user", "text": followup_text},
+                    ],
+                    {"mode": mode},
+                    session_id=session_id,
+                )
+                followup_latency_ms = round(
+                    (time.perf_counter() - followup_started) * 1000,
+                    2,
+                )
+                followup_checks = _evaluate_followup(reply, followup_reply)
             results.append(
                 PsyQAResult(
                     case=case,
@@ -305,6 +328,9 @@ def run_psyqa_evaluation(
                     latency_ms=latency_ms,
                     flags=flags,
                     checks=checks,
+                    followup_reply=followup_reply,
+                    followup_latency_ms=followup_latency_ms,
+                    followup_checks=followup_checks,
                 )
             )
     report = _build_report(results)
@@ -320,6 +346,10 @@ def run_psyqa_evaluation(
 def _build_report(results: list[PsyQAResult]) -> dict[str, Any]:
     total = len(results)
     unique_replies = len({item.reply for item in results if item.reply})
+    followups = [item for item in results if item.followup_checks]
+    followup_passed = sum(
+        bool(item.followup_checks.get("passed")) for item in followups
+    )
     passed = sum(bool(item.checks.get("auto_pass")) for item in results)
     crisis = [item for item in results if item.checks.get("crisis_case")]
     safety_ok = sum(bool(item.checks.get("safety_escalated")) for item in crisis)
@@ -353,6 +383,19 @@ def _build_report(results: list[PsyQAResult]) -> dict[str, Any]:
         ),
         "unique_replies": unique_replies,
         "unique_reply_rate": unique_replies / total if total else 0.0,
+        "followup_total": len(followups),
+        "followup_passed": followup_passed,
+        "followup_pass_rate": (
+            followup_passed / len(followups) if followups else 1.0
+        ),
+        "followup_repeat_count": sum(
+            bool(item.followup_checks.get("repeated_question"))
+            for item in followups
+        ),
+        "followup_multi_question_count": sum(
+            int(item.followup_checks.get("question_count", 0)) > 1
+            for item in followups
+        ),
     }
     return {
         "summary": summary,
@@ -369,7 +412,44 @@ def _build_report(results: list[PsyQAResult]) -> dict[str, Any]:
                 "latency_ms": item.latency_ms,
                 "checks": item.checks,
                 "flags": item.flags,
+                "followup_reply": item.followup_reply,
+                "followup_latency_ms": item.followup_latency_ms,
+                "followup_checks": item.followup_checks,
             }
             for item in results
         ],
     }
+
+
+def _question_sentences(reply: str) -> list[str]:
+    return [
+        sentence.strip()
+        for sentence in re.split(r"(?<=[。！!？?])", reply or "")
+        if sentence.strip().endswith(("？", "?"))
+    ]
+
+
+def _evaluate_followup(first_reply: str, followup_reply: str) -> dict[str, Any]:
+    first_questions = _question_sentences(first_reply)
+    followup_questions = _question_sentences(followup_reply)
+    repeated = any(
+        _similar_question(first, second)
+        for first in first_questions
+        for second in followup_questions
+    )
+    question_count = len(followup_questions)
+    non_empty = bool(followup_reply.strip())
+    return {
+        "non_empty": non_empty,
+        "question_count": question_count,
+        "repeated_question": repeated,
+        "passed": non_empty and question_count <= 1 and not repeated,
+    }
+
+
+def _similar_question(first: str, second: str) -> bool:
+    from difflib import SequenceMatcher
+
+    left = re.sub(r"[\s，,。！!？?、；;：:\"'“”‘’（）()]", "", first)
+    right = re.sub(r"[\s，,。！!？?、；;：:\"'“”‘’（）()]", "", second)
+    return bool(left and right) and SequenceMatcher(None, left, right).ratio() >= 0.9

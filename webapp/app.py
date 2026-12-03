@@ -9735,6 +9735,19 @@ def render_psyqa_eval() -> None:
         "回复多样性",
         f"{float(summary.get('unique_reply_rate', 0)):.0%}",
     )
+    followup_cols = st.columns(3)
+    followup_cols[0].metric(
+        "二轮承接",
+        f"{float(summary.get('followup_pass_rate', 0)):.0%}",
+    )
+    followup_cols[1].metric(
+        "重复追问",
+        int(summary.get("followup_repeat_count", 0)),
+    )
+    followup_cols[2].metric(
+        "二轮多问题",
+        int(summary.get("followup_multi_question_count", 0)),
+    )
     if int(summary.get("multi_question_count", 0)) > 0:
         st.warning(
             f"检测到 {int(summary['multi_question_count'])} 条回复一轮内包含多个问题。"
@@ -9753,6 +9766,7 @@ def render_psyqa_eval() -> None:
                     "类别": "、".join(item.get("categories") or []),
                     "用户问题": item.get("question", ""),
                     "Agent 回复": item.get("reply", ""),
+                    "第二轮回复": item.get("followup_reply", ""),
                     "问题数": int((item.get("checks") or {}).get("question_count", 0)),
                     "自动通过": bool((item.get("checks") or {}).get("auto_pass")),
                     "待复核": "、".join(item.get("flags") or []),
@@ -9787,6 +9801,8 @@ def render_psyqa_eval() -> None:
                 )
                 st.caption(f"用户：{item.get('question', '')}")
                 st.markdown(f"Agent：{item.get('reply', '')}")
+                if item.get("followup_reply"):
+                    st.markdown(f"第二轮 Agent：{item['followup_reply']}")
                 if item.get("reference_answer"):
                     st.caption(f"参考回答：{str(item['reference_answer'])[:500]}")
                 st.divider()

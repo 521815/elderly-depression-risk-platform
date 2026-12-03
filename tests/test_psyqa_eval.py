@@ -98,6 +98,21 @@ class PsyQAEvaluationTests(unittest.TestCase):
         self.assertIn("crisis", categories)
         self.assertIn("depression", categories)
 
+    def test_followup_detects_repeated_question(self):
+        repeated = psyqa_eval._evaluate_followup(
+            "您最难受的是哪一刻？",
+            "您最难受的是哪一刻？",
+        )
+        continued = psyqa_eval._evaluate_followup(
+            "您最难受的是哪一刻？",
+            "我们先不重复刚才的问题。您愿意先说说当时身边有谁吗？",
+        )
+
+        self.assertTrue(repeated["repeated_question"])
+        self.assertFalse(repeated["passed"])
+        self.assertFalse(continued["repeated_question"])
+        self.assertTrue(continued["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()

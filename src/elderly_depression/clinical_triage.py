@@ -32,7 +32,17 @@ def assess_red_flags(text: str) -> dict | None:
         }
     stroke_signs = has_any_unnegated_keyword(
         compact,
-        ["嘴歪", "口角歪", "半边无力", "一侧无力", "说话不清", "突然意识", "昏倒"],
+        [
+            "嘴歪",
+            "口角歪",
+            "半边无力",
+            "一侧无力",
+            "说话不清",
+            "突然意识不清",
+            "突发意识障碍",
+            "意识丧失",
+            "昏倒",
+        ],
     )
     if stroke_signs:
         return {

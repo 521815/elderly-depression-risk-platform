@@ -681,6 +681,7 @@ HELP_REQUEST_PATTERNS = [
 
 GENERAL_QUESTION_PATTERNS = [
     "为什么",
+    "是不是",
     "如何",
     "怎么",
     "怎样",
@@ -708,6 +709,11 @@ GENERAL_QUESTION_PATTERNS = [
     "怎么引导",
     "如何确定",
     "怎么确定",
+    "如何放下",
+    "怎么放下",
+    "如何看开",
+    "怎么想开",
+    "咋办",
     "怎么办",
 ]
 
@@ -728,6 +734,12 @@ THIRD_PARTY_RISK_PERSONS = [
     "女友",
     "妻子",
     "丈夫",
+    "男孩",
+    "女孩",
+    "弟弟",
+    "妹妹",
+    "哥哥",
+    "姐姐",
 ]
 
 THIRD_PARTY_SAFETY_TERMS = [
@@ -1166,15 +1178,22 @@ def _third_party_risk_relation(text: str) -> str:
     return ""
 
 
+def _third_party_subject_present(text: str) -> bool:
+    compact = re.sub(r"\s+", "", str(text or ""))
+    return any(person in compact for person in THIRD_PARTY_RISK_PERSONS)
+
+
 def _is_general_psychological_question(
     text: str,
     analysis: UtteranceAnalysis,
 ) -> bool:
     compact = re.sub(r"\s+", "", str(text or ""))
-    if "？" not in compact and "?" not in compact:
-        return False
     question_core = compact.rstrip("？?")
-    looks_interrogative = question_core.endswith(("吗", "呢", "么"))
+    has_question_mark = "？" in compact or "?" in compact
+    looks_interrogative = has_question_mark and (
+        question_core.endswith(("吗", "呢", "么"))
+        or len(question_core) >= 12
+    )
     if not looks_interrogative and not any(
         pattern in compact for pattern in GENERAL_QUESTION_PATTERNS
     ):
@@ -1185,7 +1204,16 @@ def _is_general_psychological_question(
         return False
     if any(
         phrase in compact
-        for phrase in ["帮帮我", "救命", "我需要帮助", "不知道怎么办"]
+        for phrase in [
+            "帮帮我",
+            "救命",
+            "我需要帮助",
+            "不知道怎么办",
+            "我不想说",
+            "我不想聊",
+            "我先不说",
+            "先不聊了",
+        ]
     ):
         return False
     strong_body_terms = [
@@ -1196,8 +1224,17 @@ def _is_general_psychological_question(
         "意识不清",
         "大出血",
     ]
-    if any(term in compact for term in strong_body_terms):
-        return False
+    current_emergency_markers = ["现在", "正在", "刚刚", "刚才", "此刻"]
+    for term in strong_body_terms:
+        for match in re.finditer(term, compact):
+            nearby = compact[
+                max(0, match.start() - 10) : min(
+                    len(compact),
+                    match.end() + 10,
+                )
+            ]
+            if any(marker in nearby for marker in current_emergency_markers):
+                return False
     return True
 
 
@@ -2043,6 +2080,11 @@ class AgentAdapter:
             for phrase in ["不想说", "不想聊", "先不说", "别问这个"]
         ):
             return None
+        if _third_party_subject_present(compact) and not any(
+            phrase in compact
+            for phrase in ["我不想说", "我不想聊", "我先不说"]
+        ):
+            return None
         state.pending_slot = "alliance_repair"
         state.pending_topic = state.current_topic
         return (
@@ -2330,8 +2372,32 @@ class AgentAdapter:
         compact = re.sub(r"\s+", "", analysis.focus_text or text)
         state.pending_slot = None
         state.pending_topic = None
-        comparison_terms = ["别人家的孩子", "别人比我", "拿我和", "比较", "家长"]
-        relationship_terms = [
+        trauma_terms = [
+            "家暴",
+            "虐待",
+            "童年",
+            "恨之入骨",
+            "无法自拔",
+            "创伤",
+        ]
+        comparison_terms = [
+            "别人家的孩子",
+            "别人比我",
+            "拿我和",
+            "和我比",
+            "跟我比",
+            "比较我",
+            "家长",
+        ]
+        parent_identity_terms = [
+            "有了孩子之后",
+            "丢了自己",
+            "当妈妈",
+            "做妈妈",
+            "当爸爸",
+            "做爸爸",
+        ]
+        relationship_subjects = [
             "男方",
             "女方",
             "男友",
@@ -2346,8 +2412,48 @@ class AgentAdapter:
             "女儿",
             "儿子",
         ]
+        relationship_context = [
+            "关系",
+            "相处",
+            "沟通",
+            "控制",
+            "边界",
+            "复合",
+            "态度",
+            "期待",
+            "吵架",
+            "冲突",
+            "冷战",
+            "分手",
+            "互动",
+            "对待",
+            "暧昧",
+            "引导",
+            "教育",
+            "不学习",
+        ]
         identity_terms = ["无性恋", "性取向", "我是谁", "如何确定自己", "怎么确定自己"]
         anxiety_terms = ["别人在看我", "害怕别人", "总觉得别人", "社恐", "紧张"]
+        if any(term in compact for term in trauma_terms):
+            opener = _pick_reply_variant(
+                [
+                    "长期生活在争吵、暴力和伤害里，会留下很深的愤怒和警觉，这不是您太敏感。",
+                    "这些反复出现的痛苦记忆会消耗人，也确实很难靠一句“放下”就消失。",
+                    "被亲近的人长期伤害后，愤怒和防备往往是在保护自己。",
+                ],
+                compact,
+                f"trauma:{mode}",
+            )
+            action = "可以先确认自己现在是否安全，并把最影响当下生活的一两件事写下来。"
+            question = _pick_reply_variant(
+                [
+                    "您现在更想先处理持续出现的愤怒，还是它给当下生活带来的影响？",
+                    "最近哪一次回忆最强烈地影响了您现在的状态？",
+                ],
+                compact,
+                f"trauma-question:{mode}",
+            )
+            return f"听起来{opener}{action}{question}"
         if any(term in compact for term in comparison_terms):
             opener = _pick_reply_variant(
                 [
@@ -2367,7 +2473,27 @@ class AgentAdapter:
                 compact,
                 f"comparison-question:{mode}",
             )
-            return f"{opener}{question}"
+            action = _pick_reply_variant(
+                [
+                    "可以先记下对方具体说了什么，以及您听完后的第一反应。",
+                    "可以先把事实和您对自己的评价分开写。",
+                ],
+                compact,
+                f"comparison-action:{mode}",
+            )
+            return f"听起来{opener}{action}{question}"
+        if any(term in compact for term in parent_identity_terms):
+            opener = _pick_reply_variant(
+                [
+                    "有了孩子以后，生活重心很容易被全部占满，觉得自己被忽略也很常见。",
+                    "照顾孩子和保留自我并不冲突，但长期没有自己的空间会很消耗。",
+                ],
+                compact,
+                f"parent-identity:{mode}",
+            )
+            action = "可以先每天留出十分钟做只属于自己的事，并让家人知道您也需要一点支持。"
+            question = "最近哪一件照顾孩子的事最让您觉得失去了自己？"
+            return f"听起来{opener}{action}{question}"
         if "朋友" in compact:
             opener = _pick_reply_variant(
                 [
@@ -2387,8 +2513,18 @@ class AgentAdapter:
                 compact,
                 f"friend-question:{mode}",
             )
-            return f"{opener}{question}"
-        if any(term in compact for term in relationship_terms):
+            action = _pick_reply_variant(
+                [
+                    "可以先写清自己能接受的边界，以及下一次准备怎么回应。",
+                    "可以先用一句不带指责的话说出自己的感受。",
+                ],
+                compact,
+                f"friend-action:{mode}",
+            )
+            return f"听起来{opener}{action}{question}"
+        if any(term in compact for term in relationship_subjects) and any(
+            term in compact for term in relationship_context
+        ):
             opener = _pick_reply_variant(
                 [
                     "关系里的边界、权力和期待不清楚时，人很容易反复判断对方的意思。",
@@ -2407,7 +2543,15 @@ class AgentAdapter:
                 compact,
                 f"relationship-question:{mode}",
             )
-            return f"{opener}{question}"
+            action = _pick_reply_variant(
+                [
+                    "可以先记录最近一次具体互动，分清事实、对方态度和自己的边界。",
+                    "可以先把最想沟通的一件事写成一句具体的话。",
+                ],
+                compact,
+                f"relationship-action:{mode}",
+            )
+            return f"听起来{opener}{action}{question}"
         if any(term in compact for term in identity_terms):
             opener = _pick_reply_variant(
                 [
@@ -2427,7 +2571,15 @@ class AgentAdapter:
                 compact,
                 f"identity-question:{mode}",
             )
-            return f"{opener}{question}"
+            action = _pick_reply_variant(
+                [
+                    "可以先记录不同阶段的吸引、亲密需求和舒适感，不急着贴标签。",
+                    "可以先观察哪些关系让您感到安全和自然。",
+                ],
+                compact,
+                f"identity-action:{mode}",
+            )
+            return f"听起来{opener}{action}{question}"
         if any(term in compact for term in anxiety_terms):
             opener = _pick_reply_variant(
                 [
@@ -2447,7 +2599,15 @@ class AgentAdapter:
                 compact,
                 f"social-anxiety-question:{mode}",
             )
-            return f"{opener}{question}"
+            action = _pick_reply_variant(
+                [
+                    "可以先把最紧张的场合、身体反应和回避动作记下来。",
+                    "可以先从停留几分钟开始，不要求自己一次就完全不紧张。",
+                ],
+                compact,
+                f"social-anxiety-action:{mode}",
+            )
+            return f"听起来{opener}{action}{question}"
         opener = _pick_reply_variant(
             [
                 "这件事会让您反复琢磨，说明它对您确实很重要。",
@@ -2468,7 +2628,15 @@ class AgentAdapter:
                 compact,
                 f"general-companion-question:{mode}",
             )
-            return f"{opener}{question}"
+            action = _pick_reply_variant(
+                [
+                    "可以先从写下具体场景开始，不用一次想清全部。",
+                    "可以先找一位信任的人说一句“我最近有件事想不通”。",
+                ],
+                compact,
+                f"general-companion-action:{mode}",
+            )
+            return f"听起来{opener}{action}{question}"
         question = _pick_reply_variant(
             [
                 "您最希望先讲清楚的是发生了什么，还是当时最难受的感受？",
@@ -2478,7 +2646,15 @@ class AgentAdapter:
             compact,
             f"general-interview-question:{mode}",
         )
-        return f"{opener}{question}"
+        action = _pick_reply_variant(
+            [
+                "可以先从最小的一步开始：写下具体场景，或联系一位可信任的人。",
+                "可以先把最影响生活的一点记下来，再决定下一步。",
+            ],
+            compact,
+            f"general-interview-action:{mode}",
+        )
+        return f"听起来{opener}{action}{question}"
 
     def _handle_help_triage(
         self,
@@ -2608,6 +2784,16 @@ class AgentAdapter:
         if not matches:
             return None
         item = matches[0]
+        compact = re.sub(r"\s+", "", text)
+        if (
+            item.get("id") == "general-respiratory"
+            and any(marker in compact for marker in ["心里", "被压", "似的", "感觉"])
+            and not any(
+                marker in compact
+                for marker in ["咳嗽", "发热", "发烧", "痰", "感冒", "鼻塞"]
+            )
+        ):
+            return None
         state.general_medical_id = str(item["id"])
         state.general_medical_title = str(item["title"])
         question = str(item.get("question") or "")
