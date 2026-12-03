@@ -239,6 +239,33 @@ class DialogueScenarioTests(unittest.TestCase):
             )["covered_topics"],
         )
 
+    def test_compound_sleep_and_daytime_positive_skips_redundant_followup(self):
+        cases = [
+            "睡的不错，精神也还可以",
+            "睡得不错，精神也还可以",
+            "睡得很好，白天精神还可以",
+        ]
+        for index, text in enumerate(cases):
+            with self.subTest(text=text):
+                agent = AgentAdapter(api_key=None)
+                session = f"scenario-compound-sleep-positive-{index}"
+
+                reply = agent.chat(
+                    [{"role": "user", "text": text}],
+                    {"mode": "interview"},
+                    session_id=session,
+                )
+
+                self.assertIn("睡眠和白天精神都还可以", reply)
+                self.assertNotIn("白天精神怎么样", reply)
+                self.assertIn(
+                    "sleep",
+                    agent.snapshot(
+                        {"mode": "interview"},
+                        session_id=session,
+                    )["covered_topics"],
+                )
+
     def test_positive_short_answers_follow_each_current_question(self):
         cases = [
             ("mood", "最近情绪有没有持续低落或难受？", "情绪没有明显低落"),

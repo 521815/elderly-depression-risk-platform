@@ -992,6 +992,29 @@ def _positive_topic_answer(
     return None
 
 
+def _has_positive_sleep_statement(text: str) -> bool:
+    compact = re.sub(r"[\s，,。！!？?、；;]", "", str(text or ""))
+    return bool(
+        re.search(
+            r"(?:睡(?:得|的)|睡觉|睡眠)(?:也|还|都|也还|还算|基本|很|非常|挺)?"
+            r"(?:不错|可以|还行|还好|挺好|好|稳定|稳|香|踏实|正常)",
+            compact,
+        )
+    )
+
+
+def _has_positive_daytime_statement(text: str) -> bool:
+    compact = re.sub(r"[\s，,。！!？?、；;]", "", str(text or ""))
+    return bool(
+        re.search(
+            r"(?:白天精神|白天状态|精神状态|精神头|白天|精力|精神)"
+            r"(?:也|还|都|也还|还算|基本|很|非常|挺)?"
+            r"(?:不错|可以|还行|还好|挺好|好|有精神|充沛|充足)",
+            compact,
+        )
+    )
+
+
 def _topic_from_question(question: str) -> str | None:
     compact = re.sub(r"\s+", "", question or "")
     if any(
@@ -1888,17 +1911,42 @@ class AgentAdapter:
                 for marker in ["因为", "就是", "但是", "不过", "可是", "除了"]
             )
         )
-        if not exact_positive and not detected_topic:
+        sleep_positive_present = _has_positive_sleep_statement(text)
+        daytime_positive_present = _has_positive_daytime_statement(text)
+        sleep_rhythm_context = any(
+            marker in compact
+            for marker in [
+                "调整作息",
+                "作息困难",
+                "作息没调整",
+                "睡得晚",
+                "睡的晚",
+                "晚睡",
+                "入睡晚",
+            ]
+        )
+        compound_sleep_positive = (
+            sleep_positive_present
+            and daytime_positive_present
+            and not sleep_rhythm_context
+        )
+        if not exact_positive and not detected_topic and not compound_sleep_positive:
             return None
-        topic = detected_topic or question_topic or fallback_topic
+        topic = (
+            "sleep"
+            if compound_sleep_positive
+            else (detected_topic or question_topic or fallback_topic)
+        )
+        compound_acknowledgement = False
         if topic not in VALID_TOPIC_KEYS:
             topic = "sleep"
         if topic == "sleep":
             last_question = state.last_reply or ""
             daytime_followup = "白天精神" in last_question
-            if daytime_followup:
+            if daytime_followup or daytime_positive_present:
+                compound_acknowledgement = compound_sleep_positive
                 state.covered.add("sleep")
-                state.addressed_issues.add("sleep_quality")
+                state.addressed_issues.update({"sleep", "sleep_quality"})
                 state.pending_slot = None
                 state.pending_topic = None
                 if "睡眠无明显困扰" not in state.protective_factors:
@@ -1940,6 +1988,8 @@ class AgentAdapter:
             "cognition": "明白，目前记性和注意力还可以。",
             "negative_cognition": "明白，目前没有明显无望或自责。",
         }.get(topic, "明白，目前这方面还可以。")
+        if compound_acknowledgement:
+            acknowledgement = "明白，目前睡眠和白天精神都还可以。"
         next_topic = self._next_uncovered(state, after=topic)
         if next_topic:
             return (
