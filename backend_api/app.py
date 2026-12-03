@@ -690,6 +690,11 @@ def incremental_validation_report():
     return jsonify(services.incremental_validation_reports())
 
 
+@app.get("/api/research/comorbidity_trajectory")
+def comorbidity_trajectory_report():
+    return jsonify(services.comorbidity_trajectory_report())
+
+
 @app.post("/api/research/incremental_validation")
 def incremental_validation_run():
     return jsonify(services.run_incremental_validation())

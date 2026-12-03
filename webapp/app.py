@@ -9262,12 +9262,99 @@ def render_data_health() -> None:
     )
 
 
+def render_comorbidity_trajectory_evidence() -> None:
+    report = backend.comorbidity_trajectory_report()
+    if not report.get("ready"):
+        st.info("尚未生成 Wave 1–5 共病轨迹消融报告。")
+        return
+
+    summary = pd.DataFrame(report.get("summary") or [])
+    comparisons = pd.DataFrame(report.get("comparisons") or [])
+    audit = report.get("audit") or {}
+    archive_audit = report.get("archive_audit") or {}
+    if summary.empty:
+        st.info("共病轨迹报告为空。")
+        return
+
+    indexed = summary.set_index("baseline_id")
+    trajectory_delta = comparisons[
+        (comparisons["reference"] == "B3")
+        & (comparisons["candidate"] == "B3T")
+    ]
+    forest_delta = comparisons[
+        (comparisons["reference"] == "B4")
+        & (comparisons["candidate"] == "B4T")
+    ]
+    metric_cols = st.columns(4)
+    if "B3" in indexed.index:
+        metric_cols[0].metric("B3 AUC", f"{float(indexed.loc['B3', 'auc']):.3f}")
+    if "B3T" in indexed.index:
+        metric_cols[1].metric("B3T AUC", f"{float(indexed.loc['B3T', 'auc']):.3f}")
+    if not trajectory_delta.empty:
+        row = trajectory_delta.iloc[0]
+        metric_cols[2].metric(
+            "轨迹 ΔAUC",
+            f"{float(row['auc_delta']):+.4f}",
+            help=(
+                f"95% CI {float(row['auc_delta_ci_low']):+.4f}"
+                f" 至 {float(row['auc_delta_ci_high']):+.4f}"
+            ),
+        )
+        metric_cols[2].caption(
+            f"95% CI {float(row['auc_delta_ci_low']):+.4f} 至 "
+            f"{float(row['auc_delta_ci_high']):+.4f}"
+        )
+    if not forest_delta.empty:
+        metric_cols[3].metric(
+            "随机森林 ΔAUC",
+            f"{float(forest_delta.iloc[0]['auc_delta']):+.4f}",
+        )
+    st.caption(
+        f"数据：{int(audit.get('rows', 0)):,} 行 / "
+        f"{int(audit.get('subjects', 0)):,} 名受试者 / "
+        f"Wave {audit.get('waves', [])}。Wave 6 未使用，等待正式授权。"
+    )
+    archive_groups = archive_audit.get("groups") or {}
+    authorized = archive_groups.get("wave1_5_existing_authorized") or {}
+    quarantined = archive_groups.get("wave6_pending_authorization") or {}
+    if archive_audit:
+        st.caption(
+            "压缩包审计："
+            f"{'通过' if archive_audit.get('zip_integrity') == 'ok' else '异常'}"
+            f" · Wave 1–5 文件 {int(authorized.get('count', 0))} 个"
+            f" · Wave 6 隔离文件 {int(quarantined.get('count', 0))} 个"
+        )
+
+    display = summary[
+        ["baseline_id", "model", "feature_set", "n_features", "auc", "pr_auc", "brier", "f1"]
+    ].copy()
+    display.columns = ["编号", "模型", "变量集", "变量数", "AUC", "PR-AUC", "Brier", "F1"]
+    for column in ["AUC", "PR-AUC", "Brier", "F1"]:
+        display[column] = display[column].map(lambda value: f"{float(value):.3f}")
+    st.dataframe(display, width="stretch", hide_index=True)
+
+    notes = [] if not trajectory_delta.empty else ["B3→B3T 比较缺失"]
+    if not trajectory_delta.empty and float(
+        trajectory_delta.iloc[0]["auc_delta_ci_low"]
+    ) <= 0:
+        notes.append("逻辑回归增量置信区间跨 0")
+    if not forest_delta.empty and float(forest_delta.iloc[0]["auc_delta"]) <= 0:
+        notes.append("轨迹增量未在随机森林中复现")
+    if notes:
+        st.warning("；".join(notes))
+    else:
+        st.success("共病轨迹在逻辑回归中呈稳定的小幅增量，但不同模型族仍需分别判断。")
+
+
 def render_incremental_validation() -> None:
     render_page_intro(
         "增量验证",
         "EVIDENCE · ABLATION & BOUNDARIES",
         "比较理论基线、静态共病、疾病轨迹、传统模型和同人级模态组合；跨队列数据只做证据审计。",
     )
+    st.markdown("#### CHARLS Wave 1–5 共病轨迹")
+    render_comorbidity_trajectory_evidence()
+    st.divider()
     if st.button(
         "运行理论基线与模态消融",
         type="primary",
@@ -9441,7 +9528,7 @@ def render_incremental_validation() -> None:
                 "首次观察到慢病的波次、同波次多病标记、首个至第二个病种的间隔、"
                 "观测期内新诊断数量、疾病进展速度、中心疾病负担、末端疾病负担，"
                 "以及关节炎→高血压→血脂异常/心脏病/糖尿病等证据约束序列。\n\n"
-                "当前标准化表只有四轮疾病状态，没有原始问卷中的首次确诊年龄，"
+                "当前标准化表只有 Wave 1–5 的疾病状态，没有原始问卷中的首次确诊年龄，"
                 "因此这里属于“波次观察轨迹”；已确保每一行只使用当前及既往波次，"
                 "不会读取未来诊断。方法依据：Chen et al., BMC Public Health, "
                 "2024, doi:10.1186/s12889-024-17890-7。"
@@ -9843,6 +9930,13 @@ def render_about() -> None:
     psyqa = backend.psyqa_status()
 
     charls_text = "CHARLS 标准表已就绪" if charls_ready else "CHARLS 标准表尚未生成"
+    if status.get("charls_wave5_ready"):
+        charls_text = "CHARLS Wave 1–5 标准表与分组验证已就绪"
+    wave6_text = (
+        "CHARLS Wave 6 已建立标准表，但尚未通过授权与模型准入检查"
+        if status.get("charls_wave6_ready")
+        else "CHARLS Wave 6 文件不得进入训练、验证或风险评分，等待正式授权"
+    )
     if mpdd_ready:
         mpdd_path = backend.MPDD_UPLOAD_CSV if backend.MPDD_UPLOAD_CSV.exists() else backend.MPDD_CSV
         mpdd_df = pd.read_csv(mpdd_path)
@@ -9879,6 +9973,7 @@ def render_about() -> None:
         养老调查表格风险模型 → 多模态概率融合 → 风险等级与因素解释。<br><br>
         <b>当前数据</b><br>
         · {charls_text}<br>
+        · {wave6_text}<br>
         · {mpdd_text}<br>
         · {cmdc_text}<br>
         · {modma_text}<br><br>
@@ -9891,6 +9986,7 @@ def render_about() -> None:
         · 自适应访谈 Agent：温情问询与日常陪伴式聊天两种模式，各自保留对话记忆，可选大模型增强<br>
         · 对话评测：使用 PsyQA 检查共情、具体建议、重复提问、危机升级与过度诊断；不参与临床标签训练<br>
         · 养老调查页：标准表构建、数据分布、三类基线模型<br>
+        · 共病轨迹专项验证：按受试者分组比较 B3/B3T/B4/B4T，明确 Wave 6 隔离边界<br>
         · 数据平衡处理页：SMOTE、SMOTE-ENN、SMOTE-Tomek、ADASYN、过采样、欠采样和阈值优化<br>
         · 多模态页：MPDD 老年多模态基线、CMDC 中文访谈外部验证和 MODMA 跨年龄辅助语音；三个数据域独立建表和评估<br>
         · 系统说明页：当前模块、数据状态、论文依据与项目位置<br><br>

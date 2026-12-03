@@ -56,7 +56,8 @@ python scripts/prepare_render_fonts.py 老年抑郁风险筛查多模态融合�
 
 桌面入口已放在：
 
-- 带 Logo 的 App：`~/Desktop/老年抑郁风险筛查桌面版.app`
+- 带 Logo 的 App：`~/Applications/老年抑郁风险筛查桌面版.app`
+- 桌面入口：`~/Desktop/老年抑郁风险筛查桌面版.app`（指向实际 App，避免桌面文件服务破坏签名）
 - 命令入口：`~/Desktop/大创/老年抑郁风险预测大模型/scripts/启动桌面App.command`
 
 两者双击都会同时启动后端 API（8001）和前端（8501），并在内嵌 WebView 中打开工作台，不依赖系统浏览器。
@@ -152,7 +153,7 @@ cd ~/Desktop/大创/老年抑郁风险预测大模型
 - 后台任务页每 5 秒自动刷新；waitress 已安装，生产启动器可直接使用
 - 任务系统：进度/阶段/取消/超时/历史持久化，重复任务去重，取消或超时后不会被完成状态覆盖；API 限流与服务端输入校验
 - 部署：`scripts/setup.sh` 一键安装，`scripts/start_all_prod.sh` 生产启动，Dockerfile / docker-compose 双服务
-- 桌面 App：`~/Desktop/老年抑郁风险筛查桌面版.app`，原生 Mach-O 启动器 + 内嵌 WebView，不依赖浏览器
+- 桌面 App：`~/Applications/老年抑郁风险筛查桌面版.app`，桌面保留同图标入口；原生 Mach-O 启动器 + 内嵌 WebView，不依赖浏览器
 - 对话模拟组：主题重组 + 风险标签一致性验证通过，可作为 Agent/文本训练参数
 - MPDD 多模态：从本地官方特征构建数据表、上传已合并特征，训练单模态/概率后期融合，以及 utterance 级被试分组重复交叉验证基线
 - MPDD 进阶评估：label3 三分类、PHQ-9 回归、测试集预测导出、单被试推理

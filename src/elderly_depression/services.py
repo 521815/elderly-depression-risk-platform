@@ -106,6 +106,17 @@ INCREMENTAL_CROSS_SOURCE_AUDIT = (
 INCREMENTAL_VALIDATION_META = (
     INCREMENTAL_VALIDATION_DIR / "incremental_validation_meta.json"
 )
+COMORBIDITY_TRAJECTORY_DIR = OUTPUT_DIR / "comorbidity_trajectory"
+COMORBIDITY_TRAJECTORY_SUMMARY = (
+    COMORBIDITY_TRAJECTORY_DIR / "charls_comorbidity_summary.csv"
+)
+COMORBIDITY_TRAJECTORY_COMPARISONS = (
+    COMORBIDITY_TRAJECTORY_DIR / "charls_comorbidity_comparisons.csv"
+)
+COMORBIDITY_TRAJECTORY_AUDIT = (
+    COMORBIDITY_TRAJECTORY_DIR / "charls_comorbidity_audit.json"
+)
+CHARLS_ARCHIVE_AUDIT = OUTPUT_DIR / "charls_archive_audit.json"
 TABULAR_MODEL_DIR = OUTPUT_DIR / "tabular_models"
 MULTIMODAL_MODEL_DIR = OUTPUT_DIR / "multimodal_models"
 FUSION_DIR = OUTPUT_DIR / "fusion_models"
@@ -1128,6 +1139,24 @@ def incremental_validation_reports() -> dict:
         ),
         "cross_source_audit": read_json_file(INCREMENTAL_CROSS_SOURCE_AUDIT),
         "meta": read_json_file(INCREMENTAL_VALIDATION_META),
+    }
+
+
+def comorbidity_trajectory_report() -> dict:
+    return {
+        "ready": COMORBIDITY_TRAJECTORY_SUMMARY.exists(),
+        "summary": (
+            load_csv(COMORBIDITY_TRAJECTORY_SUMMARY).to_dict(orient="records")
+            if COMORBIDITY_TRAJECTORY_SUMMARY.exists()
+            else None
+        ),
+        "comparisons": (
+            load_csv(COMORBIDITY_TRAJECTORY_COMPARISONS).to_dict(orient="records")
+            if COMORBIDITY_TRAJECTORY_COMPARISONS.exists()
+            else None
+        ),
+        "audit": read_json_file(COMORBIDITY_TRAJECTORY_AUDIT),
+        "archive_audit": read_json_file(CHARLS_ARCHIVE_AUDIT),
     }
 
 

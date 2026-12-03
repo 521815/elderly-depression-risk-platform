@@ -379,6 +379,29 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(run.status_code, 200)
         self.assertTrue(run.json["ready"])
 
+    def test_comorbidity_trajectory_endpoint_is_admin_only(self):
+        unauthorised = self.client.get("/api/research/comorbidity_trajectory")
+        self.assertEqual(unauthorised.status_code, 401)
+        payload = {
+            "ready": True,
+            "summary": [{"baseline_id": "B3", "auc": 0.806}],
+            "comparisons": [],
+            "audit": {"waves": [1, 2, 3, 4, 5], "wave6_used": False},
+            "archive_audit": {"zip_integrity": "ok", "wave6_used": False},
+        }
+        with mock.patch.object(
+            services,
+            "comorbidity_trajectory_report",
+            return_value=payload,
+        ):
+            report = self.client.get(
+                "/api/research/comorbidity_trajectory",
+                headers=self.admin_headers,
+            )
+        self.assertEqual(report.status_code, 200)
+        self.assertTrue(report.json["ready"])
+        self.assertFalse(report.json["archive_audit"]["wave6_used"])
+
     def test_modma_endpoints_are_admin_only(self):
         self.assertEqual(self.client.get("/api/modma/summary").status_code, 401)
         with (

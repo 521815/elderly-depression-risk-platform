@@ -42,6 +42,7 @@ WAVE_YEAR = {
     2: 2013,
     3: 2015,
     4: 2018,
+    5: 2020,
 }
 
 COMORBIDITY_TRAJECTORY_FEATURES = [

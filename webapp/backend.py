@@ -837,6 +837,13 @@ def incremental_validation_reports() -> dict:
     return _local.incremental_validation_reports()
 
 
+def comorbidity_trajectory_report() -> dict:
+    data = _api("GET", "/api/research/comorbidity_trajectory")
+    if data is not None:
+        return data
+    return _local.comorbidity_trajectory_report()
+
+
 def run_incremental_validation() -> dict | None:
     data = _api("POST", "/api/research/incremental_validation")
     if data is not None:

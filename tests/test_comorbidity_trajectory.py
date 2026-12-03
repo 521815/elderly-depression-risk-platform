@@ -98,6 +98,18 @@ class ComorbidityTrajectoryTests(unittest.TestCase):
         self.assertEqual(subject_c["trajectory_entry_burden"], 2)
         self.assertEqual(subject_c["trajectory_first_order_unambiguous"], 0)
 
+    def test_wave_five_uses_2020_as_calendar_year(self):
+        data = pd.DataFrame(
+            [
+                {"id": "A", "wave": 1, "chronic_arthre": 1},
+                {"id": "A", "wave": 5, "chronic_arthre": 1, "chronic_hearte": 1},
+            ]
+        )
+        result = append_comorbidity_trajectory_features(data).set_index("wave")
+
+        self.assertEqual(result.loc[5, "trajectory_observation_years"], 9)
+        self.assertEqual(result.loc[5, "trajectory_second_delay_years"], 9)
+
     def test_missing_wave_column_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "wave"):
             append_comorbidity_trajectory_features(
