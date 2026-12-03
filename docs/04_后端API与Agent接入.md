@@ -42,7 +42,7 @@ streamlit run webapp/app.py
 - `GET /api/models/cards`：CHARLS、MPDD、CMDC、融合层和模拟组的模型卡，包含适用人群、角色、指标、禁止用途、报告 SHA-256 和数据指纹
 - `GET /api/research/incremental_validation`：读取 CHARLS 理论基线、静态共病与共病轨迹对照、MPDD 同人级模态消融和跨源证据审计
 - `POST /api/research/incremental_validation`：重新运行 B0-B4T 基线、15 种模态组合消融、配对比较和跨源审计
-- `GET /api/research/comorbidity_trajectory`：读取 Wave 1–5 共病轨迹专项消融、分组 Bootstrap 区间、特征覆盖率和 CHARLS 压缩包授权隔离审计
+- `GET /api/research/comorbidity_trajectory`：读取 Wave 1–5 共病轨迹随机分组验证、Wave 前向验证、分组 Bootstrap 区间、特征覆盖率、受试者重叠审计和 CHARLS 压缩包授权隔离状态
 - `POST /api/jobs`：提交后台任务；相同任务和参数的运行中实例会复用，返回 `deduplicated=true`
 - `GET /api/jobs/<job_id>`：查询后台任务状态
 - `POST /api/jobs/<job_id>/cancel`：请求取消任务；取消或超时后，后台线程不能覆盖最终状态

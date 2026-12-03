@@ -206,6 +206,40 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertIn("120", second)
         self.assertLessEqual(second.count("？"), 1)
 
+    def test_self_harm_detail_keeps_safety_flow_without_repeating_keyword(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-self-harm-detail-safety"
+        messages = [
+            {
+                "role": "user",
+                "text": "被父母长期辱骂，真的熬不下去了，有时候不想活了。",
+            }
+        ]
+        first = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+        messages.append({"role": "assistant", "text": first})
+        messages.append(
+            {
+                "role": "user",
+                "text": (
+                    "每次吵完架我都一个人在房间哭到头疼，"
+                    "真的想一觉睡下去算了，但家里没人能帮我。"
+                ),
+            }
+        )
+        second = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("安全", second)
+        self.assertNotIn("这段关系让您放不下", second)
+        self.assertLessEqual(second.count("？"), 1)
+
     def test_child_meaninglessness_advice_is_not_self_help_triage(self):
         agent = AgentAdapter(api_key=None)
         reply = agent.chat(
@@ -246,6 +280,193 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertNotIn("甲状腺", reply)
         self.assertNotIn("血常规", reply)
         self.assertLessEqual(reply.count("？"), 1)
+
+    def test_maternal_conflict_is_not_self_help_triage(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": (
+                        "我和妈妈经常吵架，现在冷战，我想和好却又不知道怎么办，"
+                        "也觉得自己太敏感。"
+                    ),
+                }
+            ],
+            {"mode": "interview"},
+            session_id="scenario-maternal-conflict",
+        )
+
+        self.assertNotIn("自身安全、身体急症", reply)
+        self.assertTrue("关系" in reply or "妈妈" in reply, reply)
+        self.assertLessEqual(reply.count("？"), 1)
+
+    def test_work_and_cognitive_difficulty_does_not_fall_back_to_sleep(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": (
+                        "我反应慢，工作上总是没有方法，多次被辞退，"
+                        "不知道该怎么把工作做好，怎么办？"
+                    ),
+                }
+            ],
+            {"mode": "interview"},
+            session_id="scenario-work-cognition",
+        )
+
+        self.assertIn("工作", reply)
+        self.assertNotIn("入睡困难", reply)
+        self.assertLessEqual(reply.count("？"), 1)
+
+    def test_work_role_conflict_is_not_reduced_to_loneliness(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": (
+                        "我在家爱说爱笑，到了单位就沉默寡言、拒绝社交，"
+                        "工作压力很大又不喜欢频繁换工作。"
+                    ),
+                }
+            ],
+            {"mode": "interview"},
+            session_id="scenario-work-role-conflict",
+        )
+
+        self.assertIn("工作", reply)
+        self.assertNotIn("遇到急事有没有能联系的人", reply)
+        self.assertLessEqual(reply.count("？"), 1)
+
+    def test_unanswered_message_gets_rumination_guidance(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": (
+                        "一个人不回我消息，我还总想着这件事，不能专心学习，"
+                        "怎么样才能不去想？"
+                    ),
+                }
+            ],
+            {"mode": "interview"},
+            session_id="scenario-message-rumination",
+        )
+
+        self.assertIn("回复", reply)
+        self.assertIn("查看", reply)
+        self.assertNotIn("入睡困难", reply)
+        self.assertLessEqual(reply.count("？"), 1)
+
+    def test_partner_jealousy_is_not_routed_to_sleep_or_body(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": (
+                        "我怀疑男朋友在关注别人，总观察他有没有看那个女生，"
+                        "不知道是不是我太敏感，做过几次梦，整个人都受影响。"
+                    ),
+                }
+            ],
+            {"mode": "interview"},
+            session_id="scenario-partner-jealousy",
+        )
+
+        self.assertNotIn("入睡困难", reply)
+        self.assertNotIn("身体不舒服", reply)
+        self.assertLessEqual(reply.count("？"), 1)
+
+    def test_partner_betrayal_gets_boundary_and_safety_guidance(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": (
+                        "男友突然告诉我他已经结婚生子，我们交往时他一直隐瞒，"
+                        "现在还说最爱我、想继续联系，我很痛苦又忍不住回复。"
+                    ),
+                }
+            ],
+            {"mode": "interview"},
+            session_id="scenario-partner-betrayal",
+        )
+
+        self.assertIn("边界", reply)
+        self.assertIn("信任", reply)
+        self.assertNotIn("十分钟能完成", reply)
+        self.assertLessEqual(reply.count("？"), 1)
+
+    def test_work_cognitive_detail_does_not_repeat_first_turn(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-work-cognitive-detail"
+        messages = [
+            {
+                "role": "user",
+                "text": "我反应慢，工作上总没有方法，多次被辞退，怎么办？",
+            }
+        ]
+        first = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+        messages.append({"role": "assistant", "text": first})
+        messages.append(
+            {
+                "role": "user",
+                "text": (
+                    "这种反应慢从学生时期就有，21岁诊断双相障碍后注意力更差，"
+                    "工作中经常听不懂要求。"
+                ),
+            }
+        )
+        followup = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertNotEqual(first, followup)
+        self.assertIn("学生时期", followup)
+        self.assertLessEqual(followup.count("？"), 1)
+
+    def test_unanswered_message_detail_does_not_repeat_first_turn(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-message-detail"
+        messages = [
+            {
+                "role": "user",
+                "text": "朋友不回消息，我还总想着，不能专心学习，怎么办？",
+            }
+        ]
+        first = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+        messages.append({"role": "assistant", "text": first})
+        messages.append(
+            {
+                "role": "user",
+                "text": "我越压着自己别想，就越会反复查看手机，特别影响学习。",
+            }
+        )
+        followup = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertNotEqual(first, followup)
+        self.assertIn("十五分钟", followup)
+        self.assertLessEqual(followup.count("？"), 1)
 
     def test_child_meaninglessness_detail_gets_new_specific_response(self):
         for mode in ["interview", "companion"]:
@@ -316,6 +537,34 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertNotEqual(first, followup)
         self.assertIn("不用急着", followup)
         self.assertLessEqual(followup.count("？"), 1)
+
+    def test_repeated_general_question_gets_clarification_not_shutdown(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-repeated-general"
+        question = "为什么害怕被看见、担心吃亏，最后会变成自我封闭？"
+        messages = [{"role": "user", "text": question}]
+        agent.chat(messages, {"mode": "interview"}, session_id=session)
+        messages.append(
+            {
+                "role": "assistant",
+                "text": "听起来您对这个问题很在意。",
+            }
+        )
+        messages.append(
+            {
+                "role": "user",
+                "text": "为什么害怕被看见、担心吃亏，最后会变成自我封闭呢？",
+            }
+        )
+        reply = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("明白", reply)
+        self.assertNotIn("不用重新回答", reply)
+        self.assertLessEqual(reply.count("？"), 1)
 
     def test_partial_loneliness_is_not_medication_or_social_isolation(self):
         agent = AgentAdapter(api_key=None)

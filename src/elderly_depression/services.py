@@ -116,6 +116,15 @@ COMORBIDITY_TRAJECTORY_COMPARISONS = (
 COMORBIDITY_TRAJECTORY_AUDIT = (
     COMORBIDITY_TRAJECTORY_DIR / "charls_comorbidity_audit.json"
 )
+COMORBIDITY_TEMPORAL_SUMMARY = (
+    COMORBIDITY_TRAJECTORY_DIR / "charls_comorbidity_temporal_summary.csv"
+)
+COMORBIDITY_TEMPORAL_COMPARISONS = (
+    COMORBIDITY_TRAJECTORY_DIR / "charls_comorbidity_temporal_comparisons.csv"
+)
+COMORBIDITY_TEMPORAL_AUDIT = (
+    COMORBIDITY_TRAJECTORY_DIR / "charls_comorbidity_temporal_audit.json"
+)
 CHARLS_ARCHIVE_AUDIT = OUTPUT_DIR / "charls_archive_audit.json"
 TABULAR_MODEL_DIR = OUTPUT_DIR / "tabular_models"
 MULTIMODAL_MODEL_DIR = OUTPUT_DIR / "multimodal_models"
@@ -1156,6 +1165,17 @@ def comorbidity_trajectory_report() -> dict:
             else None
         ),
         "audit": read_json_file(COMORBIDITY_TRAJECTORY_AUDIT),
+        "temporal_summary": (
+            load_csv(COMORBIDITY_TEMPORAL_SUMMARY).to_dict(orient="records")
+            if COMORBIDITY_TEMPORAL_SUMMARY.exists()
+            else None
+        ),
+        "temporal_comparisons": (
+            load_csv(COMORBIDITY_TEMPORAL_COMPARISONS).to_dict(orient="records")
+            if COMORBIDITY_TEMPORAL_COMPARISONS.exists()
+            else None
+        ),
+        "temporal_audit": read_json_file(COMORBIDITY_TEMPORAL_AUDIT),
         "archive_audit": read_json_file(CHARLS_ARCHIVE_AUDIT),
     }
 

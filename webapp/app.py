@@ -9270,7 +9270,12 @@ def render_comorbidity_trajectory_evidence() -> None:
 
     summary = pd.DataFrame(report.get("summary") or [])
     comparisons = pd.DataFrame(report.get("comparisons") or [])
+    temporal_summary = pd.DataFrame(report.get("temporal_summary") or [])
+    temporal_comparisons = pd.DataFrame(
+        report.get("temporal_comparisons") or []
+    )
     audit = report.get("audit") or {}
+    temporal_audit = report.get("temporal_audit") or {}
     archive_audit = report.get("archive_audit") or {}
     if summary.empty:
         st.info("共病轨迹报告为空。")
@@ -9343,7 +9348,82 @@ def render_comorbidity_trajectory_evidence() -> None:
     if notes:
         st.warning("；".join(notes))
     else:
-        st.success("共病轨迹在逻辑回归中呈稳定的小幅增量，但不同模型族仍需分别判断。")
+        st.success(
+            "随机受试者分组验证中，共病轨迹在逻辑回归里呈小幅增量；"
+            "是否跨波次稳定仍需结合下方前向验证判断。"
+        )
+
+    if not temporal_summary.empty:
+        st.markdown("##### Wave 前向验证")
+        temporal_display = temporal_summary[
+            [
+                "test_wave",
+                "baseline_id",
+                "n_features",
+                "auc",
+                "pr_auc",
+                "brier",
+                "f1",
+            ]
+        ].copy()
+        temporal_display.columns = [
+            "测试波次",
+            "编号",
+            "变量数",
+            "AUC",
+            "PR-AUC",
+            "Brier",
+            "F1",
+        ]
+        for column in ["AUC", "PR-AUC", "Brier", "F1"]:
+            temporal_display[column] = temporal_display[column].map(
+                lambda value: f"{float(value):.3f}"
+            )
+        st.dataframe(
+            temporal_display,
+            width="stretch",
+            hide_index=True,
+        )
+        logistic_temporal = temporal_comparisons[
+            (temporal_comparisons["reference"] == "B3")
+            & (temporal_comparisons["candidate"] == "B3T")
+        ]
+        positive_waves = (
+            logistic_temporal[
+                logistic_temporal["auc_delta_ci_low"] > 0
+            ]["test_wave"].tolist()
+            if not logistic_temporal.empty
+            else []
+        )
+        negative_waves = (
+            logistic_temporal[
+                logistic_temporal["auc_delta_ci_high"] < 0
+            ]["test_wave"].tolist()
+            if not logistic_temporal.empty
+            else []
+        )
+        st.warning(
+            "轨迹增量未跨波次稳定复现："
+            f"置信区间全为正的波次 {positive_waves or '无'}；"
+            f"置信区间全为负的波次 {negative_waves or '无'}。"
+            "因此继续保留为研究特征，不进入主风险评分。"
+        )
+        overlap_rows = temporal_audit.get(
+            "subject_overlap_by_test_wave",
+            [],
+        )
+        overlap_text = "、".join(
+            f"Wave {int(row.get('test_wave', 0))} "
+            f"{int(row.get('overlapping_subjects', 0))}/"
+            f"{int(row.get('test_subjects', 0))}"
+            for row in overlap_rows
+        )
+        st.caption(
+            "前向验证用较早波次训练、较晚波次测试；"
+            "测试波次与早期训练波次的同一受试者重叠为 "
+            f"{overlap_text or '未记录'}。"
+            "该结果是队列内前向验证，不是独立外部队列验证。"
+        )
 
 
 def render_incremental_validation() -> None:

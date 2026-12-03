@@ -320,7 +320,9 @@ TOPIC_MAP = {
         "聊晚了",
         "半夜",
         "醒",
-        "梦",
+        "多梦",
+        "做梦",
+        "噩梦",
         "困",
         "没精神",
         "入睡",
@@ -362,6 +364,12 @@ PSYCHOSOCIAL_RELATION_SUBJECTS = [
     "同事",
     "朋友",
     "父母",
+    "母亲",
+    "父亲",
+    "妈",
+    "爸",
+    "妈妈",
+    "爸爸",
     "孩子",
     "女儿",
     "儿子",
@@ -381,6 +389,17 @@ PSYCHOSOCIAL_RELATION_CONTEXT = [
     "期待",
     "吵架",
     "冲突",
+    "怀疑",
+    "敏感",
+    "在意",
+    "看别人",
+    "关注别人",
+    "隐瞒",
+    "结婚",
+    "背叛",
+    "欺骗",
+    "藕断丝连",
+    "痛苦",
     "冷战",
     "分手",
     "互动",
@@ -1255,28 +1274,48 @@ def _is_general_psychological_question(
     compact = re.sub(r"\s+", "", str(text or ""))
     question_core = compact.rstrip("？?")
     has_question_mark = "？" in compact or "?" in compact
-    looks_interrogative = has_question_mark and (
-        question_core.endswith(("吗", "呢", "么"))
-        or len(question_core) >= 12
+    load_terms = [
+        "压力",
+        "压抑",
+        "焦虑",
+        "心烦",
+        "痛苦",
+        "无力",
+        "社交",
+        "工作",
+        "单位",
+        "认知",
+        "反应慢",
+        "被辞退",
+        "没胃口",
+        "心事重重",
+    ]
+    load_count = sum(term in compact for term in load_terms)
+    high_load_statement = (
+        (len(compact) >= 80 and load_count >= 2)
+        or (len(compact) >= 30 and load_count >= 3)
     )
-    if not looks_interrogative and not any(
-        pattern in compact for pattern in GENERAL_QUESTION_PATTERNS
-    ):
-        return False
     psychosocial_priority = any(
         term in compact for term in CAREGIVING_TRANSITION_TERMS
     ) or (
         any(term in compact for term in PSYCHOSOCIAL_RELATION_SUBJECTS)
         and any(term in compact for term in PSYCHOSOCIAL_RELATION_CONTEXT)
     )
+    looks_interrogative = has_question_mark and (
+        question_core.endswith(("吗", "呢", "么"))
+        or len(question_core) >= 12
+    )
+    if (
+        not looks_interrogative
+        and not high_load_statement
+        and not psychosocial_priority
+        and not any(
+            pattern in compact for pattern in GENERAL_QUESTION_PATTERNS
+        )
+    ):
+        return False
     if psychosocial_priority and not _third_party_risk_relation(compact):
         return not has_any_unnegated_keyword(compact, SAFETY_WORDS)
-    mentioned_topics = [
-        topic
-        for topic, keywords in TOPIC_MAP.items()
-        if topic != "safety"
-        and has_any_unnegated_keyword(compact, keywords)
-    ]
     assessment_topic_terms = [
         "睡",
         "胃口",
@@ -1290,9 +1329,7 @@ def _is_general_psychological_question(
         "兴趣",
         "没劲",
     ]
-    if (
-        mentioned_topics or any(term in compact for term in assessment_topic_terms)
-    ) and any(
+    if any(term in compact for term in assessment_topic_terms) and any(
         marker in compact
         for marker in ["怎么样", "怎样了", "好不好", "是否", "有没有"]
     ):
@@ -1559,6 +1596,15 @@ class AgentAdapter:
     ) -> str:
         state.pending_slot = None
         state.pending_topic = None
+        if state.last_route in {
+            "general_psychological_question",
+            "general_psychological_continuation",
+        }:
+            return (
+                "明白，您是想把刚才的问题说得更明确一些，不用重复回答。"
+                "我们换一个更具体的角度：先分清这件事最影响您的，"
+                "是害怕被看见、担心吃亏，还是已经出现回避和自我封闭？"
+            )
         remembered = re.sub(r"\s+", " ", text).strip()
         if len(remembered) > 32:
             remembered = remembered[:32].rstrip("，。；、 ") + "…"
@@ -2541,6 +2587,12 @@ class AgentAdapter:
         analysis: UtteranceAnalysis,
         mode: str,
     ) -> str | None:
+        if state.pending_slot == "safety_followup" or (
+            state.safety_flagged
+            and state.last_route
+            in {"safety_rule", "third_party_safety", "clinical_red_flag"}
+        ):
+            return None
         compact = re.sub(r"\s+", "", analysis.focus_text or text)
         is_continuation = (
             state.turn_count > 1
@@ -2562,7 +2614,7 @@ class AgentAdapter:
         context_text = re.sub(
             r"\s+",
             "",
-            f"{state.previous_focus_text}\n{compact}",
+            f"{state.previous_focus_text}\n{text}\n{compact}",
         )
         state.pending_slot = None
         state.pending_topic = None
@@ -2600,6 +2652,132 @@ class AgentAdapter:
             return (
                 "不用急着一次说完整，我们先抓住最明显的一点。"
                 "最近一次这种紧张或低落，是在和人相处、独处，还是遇到具体事情时出现？"
+            )
+        work_context = any(
+            term in context_text
+            for term in [
+                "工作",
+                "上班",
+                "单位",
+                "职场",
+                "被辞退",
+                "换工作",
+                "同事",
+                "领导",
+                "招聘",
+            ]
+        )
+        work_load = any(
+            term in context_text
+            for term in [
+                "压力",
+                "压抑",
+                "做不好",
+                "没有方法",
+                "不知道怎么做",
+                "反应慢",
+                "辞退",
+                "频繁换",
+                "没胃口",
+                "拒绝社交",
+            ]
+        )
+        if work_context and work_load:
+            if any(
+                term in context_text
+                for term in ["反应慢", "认知", "记不住", "注意力", "学不会"]
+            ):
+                if is_continuation:
+                    return (
+                        "听起来这些补充说明，最让您受挫的不只是一次工作没做好，"
+                        "而是从小到大都怀疑自己理解慢、不会判断，也担心双相障碍后认知变化更明显。"
+                        "可以分别记录三段时间：学生时期、双相障碍明显加重后、最近工作中，"
+                        "每一项都写“具体任务、哪里卡住、别人如何提示后才完成”，"
+                        "这些比笼统说反应慢更有助于医生或职业辅导人员判断。"
+                        "三段经历里，哪一段的变化最明显？"
+                    )
+                return (
+                    "听起来您反复因为工作方法、反应速度和被辞退受挫，这不只是“懒”或不够努力，"
+                    "长期失败经历本身也会削弱信心。"
+                    "可以先把一项工作拆成“接到任务、确认要求、分步骤完成、请人复核”四步，"
+                    "每天只记录最卡住的一步；如果这种困难从学生时期就持续存在，"
+                    "或曾随双相障碍明显加重，建议带着这些记录做认知与职业能力评估。"
+                    "现在最卡住的是听不懂要求，还是知道要求却排不出步骤？"
+                )
+            return (
+                "听下来，您在不同环境里会切换成两种状态：工作时紧绷、沉默，"
+                "可能连胃口和社交都受影响，回家后又非常耗竭。频繁换工作未必只是能力问题，"
+                "也可能是长期压力和适应成本累积。"
+                "可以先连续一周记录“任务、当时压力、身体反应、最想逃避的环节”，"
+                "再判断问题主要来自岗位要求、人际环境，还是情绪状态。"
+                "哪一类工作场景最容易让您出现这种反差？"
+            )
+        message_context = any(
+            term in context_text
+            for term in [
+                "不回消息",
+                "不被回复",
+                "没有回复",
+                "消息",
+                "回复",
+            ]
+        )
+        rumination_context = any(
+            term in context_text
+            for term in [
+                "总想着",
+                "忍不住想",
+                "不能专心",
+            ]
+        )
+        if message_context and rumination_context:
+            if is_continuation:
+                return (
+                    "听起来您不是不知道该怎么做，而是越压着自己别想，越会反复查看和猜测。"
+                    "可以把等待拆成两段：先只确认一次消息是否送达，再给自己十五分钟做一件具体任务，"
+                    "结束前不重复查看；等情绪降下来，再决定要不要沟通。"
+                    "您现在更难受的是对方的沉默，还是自己停不下来地反复想？"
+                )
+            return (
+                "听起来等不到回复时，大脑很容易反复猜对方为什么不回。"
+                "这不代表您太脆弱，而是不确定感一直没结束，确实会让人很难专心。"
+                "可以先只发一次清楚的消息，再给自己设一个等待时段；"
+                "到点仍未回复，就把注意力转到一件十分钟能完成的事情上，"
+                "暂时停止反复查看。"
+                "这件事更影响您的是关系里的不安，还是已经妨碍学习和工作？"
+            )
+        relationship_context = any(
+            term in context_text for term in PSYCHOSOCIAL_RELATION_SUBJECTS
+        )
+        betrayal_context = relationship_context and any(
+            term in context_text
+            for term in [
+                "已经结婚",
+                "他已婚",
+                "结婚证",
+                "藕断丝连",
+                "欺骗",
+                "骗我",
+                "小三",
+            ]
+        )
+        if betrayal_context:
+            if is_continuation:
+                return (
+                    "听起来这些细节让您更清楚，问题不只是“要不要放下”，"
+                    "而是对方隐瞒婚姻后仍要求保持联系，持续打乱您的边界。"
+                    "先停止在情绪最强烈时做决定，可以写下三条不能接受的行为，"
+                    "并让一位可信任的人知道您正在断开这段联系；"
+                    "如果对方继续纠缠或威胁，保留证据并寻求家人、朋友或专业支持。"
+                    "现在最难做到的是停止联系，还是处理被骗后的自责和愤怒？"
+                )
+            return (
+                "听起来您发现对方隐瞒婚姻后仍要求保持联系，这不仅是感情取舍，"
+                "也是一次明确的信任伤害和边界侵犯。"
+                "您仍然想联系他，并不说明您不够清醒，长期依恋和不甘心会让判断反复。"
+                "可以先设一条最低边界：不在深夜联系、不单独见面，并把结婚证和威胁性话语留证；"
+                "再请一位可信任的人陪您执行一段时间。"
+                "您现在更想先处理断联，还是处理被骗后的愤怒和自责？"
             )
         if any(term in context_text for term in trauma_terms):
             opener = _pick_reply_variant(
@@ -2778,6 +2956,14 @@ class AgentAdapter:
         ) and any(
             term in context_text for term in PSYCHOSOCIAL_RELATION_CONTEXT
         ):
+            if is_continuation:
+                return (
+                    "听起来您补充后，最卡住的是明明在乎对方，却一开口就变成冲突，"
+                    "事后又反复自责和猜测。"
+                    "可以先把最近一次争执拆成三句话：我当时在意什么、我实际说了什么、"
+                    "我希望对方下次怎样回应；沟通时一次只谈一件事，避免把所有旧账一起翻出来。"
+                    "您最想先修复的是和谁的这段关系？"
+                )
             opener = _pick_reply_variant(
                 [
                     "关系里的边界、权力和期待不清楚时，人很容易反复判断对方的意思。",

@@ -387,6 +387,9 @@ class ApiTests(unittest.TestCase):
             "summary": [{"baseline_id": "B3", "auc": 0.806}],
             "comparisons": [],
             "audit": {"waves": [1, 2, 3, 4, 5], "wave6_used": False},
+            "temporal_summary": [{"test_wave": 5, "baseline_id": "B3T"}],
+            "temporal_comparisons": [{"test_wave": 5, "auc_delta": 0.009}],
+            "temporal_audit": {"validation": "forward_wave"},
             "archive_audit": {"zip_integrity": "ok", "wave6_used": False},
         }
         with mock.patch.object(
@@ -400,6 +403,10 @@ class ApiTests(unittest.TestCase):
             )
         self.assertEqual(report.status_code, 200)
         self.assertTrue(report.json["ready"])
+        self.assertEqual(
+            report.json["temporal_audit"]["validation"],
+            "forward_wave",
+        )
         self.assertFalse(report.json["archive_audit"]["wave6_used"])
 
     def test_modma_endpoints_are_admin_only(self):
