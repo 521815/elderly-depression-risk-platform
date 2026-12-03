@@ -14,6 +14,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from elderly_depression import services as _local
 from elderly_depression import records as _local_records
+from elderly_depression import psyqa_eval as _psyqa_eval
 
 API_BASE = os.getenv("BACKEND_URL", "http://127.0.0.1:8001")
 
@@ -521,6 +522,33 @@ def run_modma_transfer() -> dict | None:
         return _local.run_modma_transfer()
     except (FileNotFoundError, ValueError):
         return None
+
+
+def psyqa_status() -> dict:
+    data = _api("GET", "/api/psyqa/status")
+    if data is not None:
+        return data
+    return _psyqa_eval.psyqa_status()
+
+
+def run_psyqa_evaluation(
+    limit: int = 40,
+    modes: tuple[str, ...] = ("interview", "companion"),
+    seed: int = 42,
+) -> dict:
+    data = _api(
+        "POST",
+        "/api/psyqa/evaluate",
+        json={"limit": limit, "modes": list(modes), "seed": seed},
+        timeout=600,
+    )
+    if data is not None:
+        return data
+    return _psyqa_eval.run_psyqa_evaluation(
+        limit=limit,
+        modes=modes,
+        seed=seed,
+    )
 
 
 def model_cards() -> list[dict]:

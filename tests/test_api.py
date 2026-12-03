@@ -6,6 +6,7 @@ from unittest import mock
 
 from backend_api.app import _job_tasks, app
 from elderly_depression import auth as account_auth
+from elderly_depression import psyqa_eval
 from elderly_depression import records, services
 
 
@@ -90,6 +91,51 @@ class ApiTests(unittest.TestCase):
         self.assertIn("docs_ready", resp.json)
         self.assertIn("raw_ready", resp.json)
         self.assertIn("ready", resp.json)
+
+    def test_psyqa_status_endpoint(self):
+        payload = {
+            "available": True,
+            "full_questions": 22341,
+            "test_cases": 2841,
+            "usage": "dialogue_agent_debugging",
+        }
+        with mock.patch.object(psyqa_eval, "psyqa_status", return_value=payload):
+            resp = self.client.get(
+                "/api/psyqa/status",
+                headers=self.admin_headers,
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json["test_cases"], 2841)
+
+    def test_psyqa_evaluate_endpoint_validates_modes(self):
+        payload = {
+            "summary": {
+                "total": 4,
+                "auto_pass_rate": 0.75,
+            },
+            "results": [],
+        }
+        with mock.patch.object(
+            psyqa_eval,
+            "run_psyqa_evaluation",
+            return_value=payload,
+        ) as runner:
+            resp = self.client.post(
+                "/api/psyqa/evaluate",
+                headers=self.admin_headers,
+                json={
+                    "limit": 2,
+                    "modes": ["interview", "invalid", "companion"],
+                    "seed": 42,
+                },
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json["summary"]["total"], 4)
+        runner.assert_called_once_with(
+            limit=2,
+            modes=("interview", "companion"),
+            seed=42,
+        )
 
     def test_charls_wave5_summary_endpoint(self):
         resp = self.client.get(

@@ -23,6 +23,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from elderly_depression import auth as account_auth
+from elderly_depression import psyqa_eval
 from elderly_depression import services
 from elderly_depression import records as user_records
 from elderly_depression.scales import score_cesd10, score_gds15, score_hamd24, score_phq9, severity_level
@@ -60,6 +61,7 @@ ADMIN_API_PREFIXES = (
     "/api/smoothing/",
     "/api/imbalance/",
     "/api/mpdd/",
+    "/api/psyqa/",
     "/api/cmdc/",
     "/api/synthetic/",
     "/api/real_profile/",
@@ -1182,6 +1184,38 @@ def mpdd_report():
     if report is None:
         return jsonify({"ready": False})
     return jsonify({"ready": True, "report": _records(report)})
+
+
+@app.get("/api/psyqa/status")
+def psyqa_status():
+    return jsonify(psyqa_eval.psyqa_status())
+
+
+@app.post("/api/psyqa/evaluate")
+def psyqa_evaluate():
+    payload = request.get_json(silent=True) or {}
+    limit = max(1, min(int(payload.get("limit", 40)), 200))
+    raw_modes = payload.get(
+        "modes",
+        ["interview", "companion"],
+    )
+    if not isinstance(raw_modes, list):
+        return jsonify({"error": "modes 必须是数组", "code": 400}), 400
+    modes = tuple(
+        str(mode)
+        for mode in raw_modes
+        if str(mode) in {"interview", "companion"}
+    )
+    if not modes:
+        return jsonify(
+            {"error": "modes 至少包含 interview 或 companion", "code": 400}
+        ), 400
+    result = psyqa_eval.run_psyqa_evaluation(
+        limit=limit,
+        modes=modes,
+        seed=max(1, int(payload.get("seed", 42))),
+    )
+    return jsonify(result)
 
 
 @app.post("/api/assessment")

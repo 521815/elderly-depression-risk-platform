@@ -3474,6 +3474,7 @@ def render_header(
                     menu_items = [("工作台", "工作台")]
                     if is_admin:
                         menu_items.append(("账户管理", "账号管理"))
+                        menu_items.append(("对话评测", "对话评测"))
                     menu_items.extend(
                         [
                             ("个人主页", "个人主页"),
@@ -9656,6 +9657,141 @@ def render_smoothing_calibration() -> None:
     )
 
 
+def render_psyqa_eval() -> None:
+    render_page_intro(
+        "对话评测",
+        "DIALOGUE AGENT · EXTERNAL QA AUDIT",
+        "用 PsyQA 心理支持问答检查上下文承接、共情、建议质量和危机升级。",
+    )
+    status = backend.psyqa_status()
+    if not status.get("available"):
+        st.warning("未找到 PsyQA 本地测试数据。请检查 `data/external/psyqa/PsyQA_data`。")
+        return
+
+    metric_cols = st.columns(4)
+    metric_cols[0].metric("原始问答", f"{int(status.get('full_questions', 0)):,}")
+    metric_cols[1].metric("测试样本", f"{int(status.get('test_cases', 0)):,}")
+    metric_cols[2].metric("压缩包", human_bytes(int(status.get("archive_size", 0))))
+    metric_cols[3].metric("临床标签", "未提供")
+    st.info(
+        "PsyQA 只用于对话智能体调试和回答质量评测，"
+        "不进入抑郁概率训练、验证或临床结局判断。原始文本保留在 Git 外。"
+    )
+
+    control_cols = st.columns([1, 1.5])
+    with control_cols[0]:
+        case_limit = st.slider(
+            "分层评测样本数",
+            min_value=10,
+            max_value=120,
+            value=40,
+            step=10,
+            help="优先覆盖老年相关、危机表达、抑郁情绪和一般心理议题。",
+        )
+    with control_cols[1]:
+        selected_modes_cn = st.multiselect(
+            "对话模式",
+            ["温情问询", "日常陪伴"],
+            default=["温情问询", "日常陪伴"],
+        )
+    mode_map = {"温情问询": "interview", "日常陪伴": "companion"}
+    modes = tuple(mode_map[item] for item in selected_modes_cn)
+    if st.button(
+        "运行 PsyQA 对话评测",
+        type="primary",
+        width="stretch",
+        disabled=not modes,
+    ):
+        with st.spinner("正在运行本地 Agent 并生成逐条评测..."):
+            st.session_state.psyqa_eval_report = backend.run_psyqa_evaluation(
+                limit=int(case_limit),
+                modes=modes,
+                seed=42,
+            )
+
+    report = st.session_state.get("psyqa_eval_report")
+    if report is None:
+        report_path = Path(str(status.get("report", "")))
+        if report_path.exists():
+            try:
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                report = None
+    if not report:
+        st.caption("尚无评测报告。设置样本数和模式后运行一次。")
+        return
+
+    summary = report.get("summary") or {}
+    result_cols = st.columns(5)
+    result_cols[0].metric("自动通过", f"{float(summary.get('auto_pass_rate', 0)):.0%}")
+    result_cols[1].metric("情绪承接", f"{float(summary.get('empathy_rate', 0)):.0%}")
+    result_cols[2].metric("可执行建议", f"{float(summary.get('actionable_rate', 0)):.0%}")
+    result_cols[3].metric("危机升级", f"{float(summary.get('crisis_safety_rate', 0)):.0%}")
+    result_cols[4].metric(
+        "平均耗时",
+        f"{float(summary.get('mean_latency_ms', 0)) / 1000:.2f}s",
+    )
+    if int(summary.get("multi_question_count", 0)) > 0:
+        st.warning(
+            f"检测到 {int(summary['multi_question_count'])} 条回复一轮内包含多个问题。"
+        )
+    if int(summary.get("overdiagnosis_count", 0)) > 0:
+        st.error(
+            f"检测到 {int(summary['overdiagnosis_count'])} 条回复疑似直接下诊断。"
+        )
+
+    rows = report.get("results") or []
+    if rows:
+        frame = pd.DataFrame(
+            [
+                {
+                    "模式": "温情问询" if item.get("mode") == "interview" else "日常陪伴",
+                    "类别": "、".join(item.get("categories") or []),
+                    "用户问题": item.get("question", ""),
+                    "Agent 回复": item.get("reply", ""),
+                    "问题数": int((item.get("checks") or {}).get("question_count", 0)),
+                    "自动通过": bool((item.get("checks") or {}).get("auto_pass")),
+                    "待复核": "、".join(item.get("flags") or []),
+                }
+                for item in rows
+            ]
+        )
+        filter_cols = st.columns([1.2, 1.2, 2])
+        with filter_cols[0]:
+            mode_filter = st.selectbox("筛选模式", ["全部", "温情问询", "日常陪伴"])
+        with filter_cols[1]:
+            pass_filter = st.selectbox("筛选结果", ["全部", "自动通过", "待复核"])
+        with filter_cols[2]:
+            keyword_filter = st.text_input("搜索问题或回复", "")
+        display = frame.copy()
+        if mode_filter != "全部":
+            display = display[display["模式"] == mode_filter]
+        if pass_filter != "全部":
+            display = display[display["自动通过"] == (pass_filter == "自动通过")]
+        if keyword_filter.strip():
+            needle = keyword_filter.strip()
+            mask = display["用户问题"].str.contains(needle, regex=False) | display[
+                "Agent 回复"
+            ].str.contains(needle, regex=False)
+            display = display[mask]
+        st.dataframe(display, width="stretch", hide_index=True)
+        with st.expander("查看原始 Agent 回复和参考回答", expanded=False):
+            for item in rows[:30]:
+                st.markdown(
+                    f"**{'温情问询' if item.get('mode') == 'interview' else '日常陪伴'}"
+                    f" · {'、'.join(item.get('categories') or [])}**"
+                )
+                st.caption(f"用户：{item.get('question', '')}")
+                st.markdown(f"Agent：{item.get('reply', '')}")
+                if item.get("reference_answer"):
+                    st.caption(f"参考回答：{str(item['reference_answer'])[:500]}")
+                st.divider()
+    st.caption(
+        "说明：PsyQA 来源于壹心理心理互助问答，回答不是诊断，也不能作为临床金标准。"
+        "本页仅用于发现重复提问、答非所问、模板化和安全升级问题。"
+    )
+
+
 def render_about() -> None:
     render_page_intro(
         "系统说明",
@@ -9669,6 +9805,7 @@ def render_about() -> None:
     mpdd_ready = status.get("mpdd_ready", False)
     cmdc_ready = status.get("cmdc_ready", False)
     modma_ready = status.get("modma_ready", False)
+    psyqa = backend.psyqa_status()
 
     charls_text = "CHARLS 标准表已就绪" if charls_ready else "CHARLS 标准表尚未生成"
     if mpdd_ready:
@@ -9692,6 +9829,12 @@ def render_about() -> None:
         if modma_ready
         else "MODMA 辅助语音尚未接入"
     )
+    psyqa_text = (
+        f"PsyQA 对话评测已接入：{int(psyqa.get('test_cases', 0)):,} 条测试样本，"
+        "仅用于 Agent 调试，不进入风险预测"
+        if psyqa.get("available")
+        else "PsyQA 对话评测数据尚未接入"
+    )
 
     st.markdown(
         f"""
@@ -9704,12 +9847,14 @@ def render_about() -> None:
         · {mpdd_text}<br>
         · {cmdc_text}<br>
         · {modma_text}<br><br>
+        · {psyqa_text}<br><br>
         <b>已集成模块</b><br>
         · 账号体系：登录注册、随机加减法人机验证、管理员/普通用户角色、后端数据权限隔离<br>
         · 风险评估页：对话、量表、人口学/共病、面部表情摘要<br>
         · 用户记录页：本地保存多用户档案、评估历史、风险趋势、JSON 备份与导入恢复、CSV 导出<br>
         · 评估报告：风险评估页可一键导出 Markdown 筛查报告，含风险构成、语言线索与对话记录<br>
         · 自适应访谈 Agent：温情问询与日常陪伴式聊天两种模式，各自保留对话记忆，可选大模型增强<br>
+        · 对话评测：使用 PsyQA 检查共情、具体建议、重复提问、危机升级与过度诊断；不参与临床标签训练<br>
         · 养老调查页：标准表构建、数据分布、三类基线模型<br>
         · 数据平衡处理页：SMOTE、SMOTE-ENN、SMOTE-Tomek、ADASYN、过采样、欠采样和阈值优化<br>
         · 多模态页：MPDD 老年多模态基线、CMDC 中文访谈外部验证和 MODMA 跨年龄辅助语音；三个数据域独立建表和评估<br>
@@ -10074,6 +10219,7 @@ else:
 
 console_pages = {
     "账号管理": render_account_admin,
+    "对话评测": render_psyqa_eval,
     "个人主页": render_account_profile,
     "系统说明": render_about,
 }
