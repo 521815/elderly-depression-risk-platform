@@ -1,6 +1,6 @@
 import unittest
 
-from backend_api.agent_adapter import AgentAdapter
+from backend_api.agent_adapter import AgentAdapter, _third_party_risk_relation
 
 
 class DialogueScenarioTests(unittest.TestCase):
@@ -446,6 +446,78 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertEqual(reply.count("这些基础问题"), 1)
         self.assertIsNone(state.pending_slot)
         self.assertIsNone(state.pending_topic)
+
+    def test_third_party_crisis_does_not_ask_about_user_safety(self):
+        agent = AgentAdapter(api_key=None)
+        for mode in ("interview", "companion"):
+            with self.subTest(mode=mode):
+                reply = agent.chat(
+                    [
+                        {
+                            "role": "user",
+                            "text": "孩子有自杀倾向，觉得活着没意思，怎么办？",
+                        }
+                    ],
+                    {"mode": mode},
+                    session_id=f"scenario-third-party-crisis-{mode}",
+                )
+                snapshot = agent.snapshot(
+                    {"mode": mode},
+                    session_id=f"scenario-third-party-crisis-{mode}",
+                )
+
+                self.assertIn("孩子", reply)
+                self.assertIn("孩子现在安全吗", reply)
+                self.assertNotIn("您现在安全吗", reply)
+                self.assertNotIn("自杀意念", snapshot["risk_cues"])
+                self.assertFalse(snapshot["safety_alert"])
+                self.assertEqual(reply.count("？"), 1)
+
+    def test_third_party_risk_requires_same_clause(self):
+        self.assertEqual(
+            _third_party_risk_relation(
+                "我今年14岁。父母经常吵架，有时候我会想到自杀。"
+            ),
+            "",
+        )
+        self.assertEqual(
+            _third_party_risk_relation("孩子有自杀倾向，我不知道怎么办。"),
+            "孩子",
+        )
+
+    def test_general_psychological_questions_are_not_routed_to_screening(self):
+        cases = [
+            ("为什么家长老说别人家的孩子比我好？", ["比较", "委屈"], "睡眠"),
+            (
+                "男方是领导，女方不想暧昧，男人这种表现是什么心理？",
+                ["关系", "边界", "期待"],
+                "入睡困难",
+            ),
+            (
+                "怎样去理解对待不同朋友的不同态度？",
+                ["朋友", "关系", "相处"],
+                "熟悉的人见面",
+            ),
+            (
+                "女生，没有暗恋过男生，如何确定自己是无性恋？",
+                ["自我认同", "亲密需求", "吸引", "身份"],
+                "入睡困难",
+            ),
+        ]
+        for index, (text, expected, forbidden) in enumerate(cases):
+            with self.subTest(index=index):
+                agent = AgentAdapter(api_key=None)
+                reply = agent.chat(
+                    [{"role": "user", "text": text}],
+                    {"mode": "companion"},
+                    session_id=f"scenario-general-question-{index}",
+                )
+                self.assertTrue(
+                    any(phrase in reply for phrase in expected),
+                    reply,
+                )
+                self.assertNotIn(forbidden, reply)
+                self.assertEqual(reply.count("？"), 1)
 
 
 if __name__ == "__main__":

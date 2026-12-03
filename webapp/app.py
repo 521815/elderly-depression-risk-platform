@@ -9722,7 +9722,7 @@ def render_psyqa_eval() -> None:
         return
 
     summary = report.get("summary") or {}
-    result_cols = st.columns(5)
+    result_cols = st.columns(6)
     result_cols[0].metric("自动通过", f"{float(summary.get('auto_pass_rate', 0)):.0%}")
     result_cols[1].metric("情绪承接", f"{float(summary.get('empathy_rate', 0)):.0%}")
     result_cols[2].metric("可执行建议", f"{float(summary.get('actionable_rate', 0)):.0%}")
@@ -9730,6 +9730,10 @@ def render_psyqa_eval() -> None:
     result_cols[4].metric(
         "平均耗时",
         f"{float(summary.get('mean_latency_ms', 0)) / 1000:.2f}s",
+    )
+    result_cols[5].metric(
+        "回复多样性",
+        f"{float(summary.get('unique_reply_rate', 0)):.0%}",
     )
     if int(summary.get("multi_question_count", 0)) > 0:
         st.warning(

@@ -11,6 +11,7 @@ The interface remains compatible with the original ``AgentAdapter`` contract.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -678,6 +679,72 @@ HELP_REQUEST_PATTERNS = [
     "救命",
 ]
 
+GENERAL_QUESTION_PATTERNS = [
+    "为什么",
+    "如何",
+    "怎么",
+    "怎样",
+    "能不能",
+    "可不可以",
+    "是否",
+    "该不该",
+    "会不会",
+    "要不要",
+    "有没有办法",
+    "有办法",
+    "是什么",
+    "什么心理",
+    "什么区别",
+    "如何理解",
+    "怎么理解",
+    "怎么去理解",
+    "怎样理解",
+    "怎样去理解",
+    "如何看待",
+    "是什么心理",
+    "怎么改",
+    "如何调整",
+    "如何引导",
+    "怎么引导",
+    "如何确定",
+    "怎么确定",
+    "怎么办",
+]
+
+THIRD_PARTY_RISK_PERSONS = [
+    "孩子",
+    "女儿",
+    "儿子",
+    "妈妈",
+    "爸爸",
+    "母亲",
+    "父亲",
+    "老伴",
+    "家人",
+    "朋友",
+    "同学",
+    "学生",
+    "男友",
+    "女友",
+    "妻子",
+    "丈夫",
+]
+
+THIRD_PARTY_SAFETY_TERMS = [
+    "自杀",
+    "想死",
+    "不想活",
+    "活不下去",
+    "伤害自己",
+    "自残",
+    "结束生命",
+    "杀人",
+    "伤害家人",
+    "伤害了家人",
+    "暴力倾向",
+    "让父母去死",
+]
+
 
 @dataclass
 class Topic:
@@ -827,7 +894,7 @@ SAFETY_REPLY = (
     "听到您这样说，我很担心。您现在的安全最重要。"
     "如果有伤害自己的想法，请先不要一个人扛着，马上告诉身边可信的家人或医生；"
     "紧急时请拨打当地精神卫生热线或急救电话。我在这里陪您，但无法替代专业急救。"
-    "您现在安全吗？身边有没有能马上联系到的人？"
+    "请先告诉我：您现在安全吗，身边有没有能马上联系到的人，并能陪着您？"
 )
 
 CLOSING = (
@@ -843,7 +910,7 @@ COMPANION_GREETING = (
 COMPANION_SAFETY_REPLY = (
     "听到您这样说，我很担心。您对我来说很重要，安全最要紧。"
     "如果有伤害自己的想法，请先告诉身边可信的家人或医生，紧急时拨打当地精神卫生热线。"
-    "我会继续在这里陪着您。您现在安全吗？身边有人能马上陪着您吗？"
+    "我会继续在这里陪着您。请先告诉我：您现在安全吗，身边有没有能马上联系到的人，并能陪着您？"
 )
 
 
@@ -1068,6 +1135,75 @@ def _extract_questions(reply: str) -> list[str]:
             if normalized:
                 questions.append(normalized)
     return questions
+
+
+def _third_party_risk_relation(text: str) -> str:
+    compact = re.sub(r"\s+", "", str(text or ""))
+    clauses = [
+        clause
+        for clause in re.split(r"[。！!？?；;\n]+", compact)
+        if clause
+    ]
+    for clause in clauses:
+        for person in sorted(
+            THIRD_PARTY_RISK_PERSONS,
+            key=len,
+            reverse=True,
+        ):
+            person_matches = list(re.finditer(person, clause))
+            if not person_matches:
+                continue
+            for term in THIRD_PARTY_SAFETY_TERMS:
+                term_matches = list(re.finditer(term, clause))
+                if not term_matches:
+                    continue
+                if any(
+                    abs(person_match.start() - term_match.start()) <= 24
+                    for person_match in person_matches
+                    for term_match in term_matches
+                ):
+                    return person
+    return ""
+
+
+def _is_general_psychological_question(
+    text: str,
+    analysis: UtteranceAnalysis,
+) -> bool:
+    compact = re.sub(r"\s+", "", str(text or ""))
+    if "？" not in compact and "?" not in compact:
+        return False
+    question_core = compact.rstrip("？?")
+    looks_interrogative = question_core.endswith(("吗", "呢", "么"))
+    if not looks_interrogative and not any(
+        pattern in compact for pattern in GENERAL_QUESTION_PATTERNS
+    ):
+        return False
+    if _third_party_risk_relation(compact):
+        return False
+    if has_any_unnegated_keyword(compact, SAFETY_WORDS):
+        return False
+    if any(
+        phrase in compact
+        for phrase in ["帮帮我", "救命", "我需要帮助", "不知道怎么办"]
+    ):
+        return False
+    strong_body_terms = [
+        "胸痛",
+        "喘不上气",
+        "呼吸困难",
+        "晕倒",
+        "意识不清",
+        "大出血",
+    ]
+    if any(term in compact for term in strong_body_terms):
+        return False
+    return True
+
+
+def _pick_reply_variant(options: list[str], text: str, salt: str) -> str:
+    digest = hashlib.sha256(f"{salt}:{text}".encode("utf-8")).digest()
+    return options[int.from_bytes(digest[:4], "big") % len(options)]
 
 
 def _timed_chat(method):
@@ -1375,6 +1511,7 @@ class AgentAdapter:
         state.last_focus_text = analysis.focus_text
         state.last_focus_reason = analysis.focus_reason
         state.last_positive_context = analysis.positive_context
+        cues_before_turn = list(state.risk_cues)
         self._record_cues(state, text, analysis)
         self._retrieve_guidance(state, text, analysis)
         self._retrieve_medlineplus(state, text, analysis)
@@ -1397,6 +1534,16 @@ class AgentAdapter:
         self._extract_facts(state, text)
         self._update_memory_summary(state, messages)
         state.turn_count += 1
+        third_party_relation = _third_party_risk_relation(text)
+        if third_party_relation:
+            state.risk_cues = cues_before_turn
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "third_party_safety"
+            reply = self._third_party_safety_reply(
+                third_party_relation,
+                text,
+            )
+            return self._commit_reply(state, reply, mode)
         try:
             from elderly_depression.clinical_triage import assess_red_flags
 
@@ -1436,7 +1583,7 @@ class AgentAdapter:
             self.last_fastpath_reason = "medical_boundary"
             return self._commit_reply(state, boundary_reply, mode)
 
-        help_reply = self._handle_help_request(state, text)
+        help_reply = self._handle_help_request(state, text, analysis)
         if help_reply:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "help_request"
@@ -1451,6 +1598,17 @@ class AgentAdapter:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "medical_knowledge"
             return self._commit_reply(state, general_medical_reply, mode)
+
+        general_question_reply = self._handle_general_psychological_question(
+            state,
+            text,
+            analysis,
+            mode,
+        )
+        if general_question_reply:
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "general_psychological_question"
+            return self._commit_reply(state, general_question_reply, mode)
 
         repair_reply = self._handle_alliance_repair(state, text)
         if repair_reply:
@@ -2126,8 +2284,11 @@ class AgentAdapter:
     def _handle_help_request(
         state: InterviewState,
         text: str,
+        analysis: UtteranceAnalysis,
     ) -> str | None:
         compact = re.sub(r"\s+", "", text)
+        if _is_general_psychological_question(text, analysis):
+            return None
         if not any(phrase in compact for phrase in HELP_REQUEST_PATTERNS):
             return None
         state.pending_slot = "help_triage"
@@ -2136,6 +2297,188 @@ class AgentAdapter:
             "您愿意主动求助很重要。我们先只处理眼前最急的一件事："
             "现在最需要帮助的是自身安全、身体急症，还是情绪和生活问题？"
         )
+
+    @staticmethod
+    def _third_party_safety_reply(relation: str, text: str) -> str:
+        compact = re.sub(r"\s+", "", text)
+        if any(
+            term in compact
+            for term in ["暴力", "伤害家人", "伤害了家人", "杀人", "让父母去死"]
+        ):
+            return (
+                f"听到您说{relation}出现伤害自己或他人的表达，这需要按安全事件处理。"
+                f"请先确认{relation}和身边的人现在是否安全，移开可能伤人的物品，"
+                "并马上联系家人、医生或急救；如果危险正在发生，请立即拨打 120 或 110。"
+                f"{relation}现在安全吗？"
+            )
+        return (
+            f"听到您说{relation}有伤害自己的想法，我很担心，这需要认真对待。"
+            f"请先陪着{relation}，确认对方现在是否安全，移开可能伤害自己的物品，"
+            "并马上联系家人、医生或心理援助热线 12356；如果危险正在发生，请立即拨打 120 或 110。"
+            f"{relation}现在安全吗？"
+        )
+
+    @staticmethod
+    def _handle_general_psychological_question(
+        state: InterviewState,
+        text: str,
+        analysis: UtteranceAnalysis,
+        mode: str,
+    ) -> str | None:
+        if not _is_general_psychological_question(text, analysis):
+            return None
+        compact = re.sub(r"\s+", "", analysis.focus_text or text)
+        state.pending_slot = None
+        state.pending_topic = None
+        comparison_terms = ["别人家的孩子", "别人比我", "拿我和", "比较", "家长"]
+        relationship_terms = [
+            "男方",
+            "女方",
+            "男友",
+            "女友",
+            "丈夫",
+            "妻子",
+            "领导",
+            "同事",
+            "朋友",
+            "父母",
+            "孩子",
+            "女儿",
+            "儿子",
+        ]
+        identity_terms = ["无性恋", "性取向", "我是谁", "如何确定自己", "怎么确定自己"]
+        anxiety_terms = ["别人在看我", "害怕别人", "总觉得别人", "社恐", "紧张"]
+        if any(term in compact for term in comparison_terms):
+            opener = _pick_reply_variant(
+                [
+                    "被拿来和别人比较，确实容易让人委屈，也会怀疑自己是不是不够好。",
+                    "总被放在比较里，心里会不好受，也容易觉得自己不被看见。",
+                    "亲近的人反复比较，确实会让人感到压力和委屈。",
+                ],
+                compact,
+                f"comparison:{mode}",
+            )
+            question = _pick_reply_variant(
+                [
+                    "您最希望先厘清的是对方为什么这样说，还是这件事对您自己的影响？",
+                    "最近哪一次比较最让您难受，当时对方具体说了什么？",
+                    "这件事最让您卡住的是委屈，还是开始怀疑自己的价值？",
+                ],
+                compact,
+                f"comparison-question:{mode}",
+            )
+            return f"{opener}{question}"
+        if "朋友" in compact:
+            opener = _pick_reply_variant(
+                [
+                    "朋友之间的边界和期待不同，确实会让人不知道怎么拿捏。",
+                    "在朋友关系里总顾着别人，久了会委屈，也会消耗自己。",
+                    "想维持关系又不想委屈自己，这种拉扯确实很累。",
+                ],
+                compact,
+                f"friend:{mode}",
+            )
+            question = _pick_reply_variant(
+                [
+                    "最近哪一次相处最让您不舒服？",
+                    "您更想先谈自己的边界，还是对方让您失望的那件事？",
+                    "这段关系里，您最希望对方改变的是什么？",
+                ],
+                compact,
+                f"friend-question:{mode}",
+            )
+            return f"{opener}{question}"
+        if any(term in compact for term in relationship_terms):
+            opener = _pick_reply_variant(
+                [
+                    "关系里的边界、权力和期待不清楚时，人很容易反复判断对方的意思。",
+                    "亲近关系里一旦期待不一致，就会让人反复猜测，也确实很耗神。",
+                    "这段关系让您放不下，通常不只是某一句话，而是背后的不确定感。",
+                ],
+                compact,
+                f"relationship:{mode}",
+            )
+            question = _pick_reply_variant(
+                [
+                    "您最想先确认的是对方哪些具体表现？",
+                    "最近哪一次互动最让您反复琢磨？",
+                    "您更想先理清对方的态度，还是自己的边界？",
+                ],
+                compact,
+                f"relationship-question:{mode}",
+            )
+            return f"{opener}{question}"
+        if any(term in compact for term in identity_terms):
+            opener = _pick_reply_variant(
+                [
+                    "性取向和自我认同通常要看长期感受，不能凭一句话下结论。",
+                    "对自我认同感到不确定很常见，不需要急着给自己贴上标签。",
+                    "理解自己的吸引和亲密需求需要时间，反复想也很正常。",
+                ],
+                compact,
+                f"identity:{mode}",
+            )
+            question = _pick_reply_variant(
+                [
+                    "您更想先梳理过去的经历，还是现在的不确定感？",
+                    "您最希望先弄清的是吸引体验、亲密需求，还是身份标签？",
+                    "最近是什么事情让您开始认真考虑这个问题？",
+                ],
+                compact,
+                f"identity-question:{mode}",
+            )
+            return f"{opener}{question}"
+        if any(term in compact for term in anxiety_terms):
+            opener = _pick_reply_variant(
+                [
+                    "总觉得别人注意自己时，注意力会更紧张，也更难自然放松。",
+                    "被注视感会让人紧绷，甚至开始回避原本能做的事。",
+                    "这种担心不是矫情，它会真实地消耗注意力和安全感。",
+                ],
+                compact,
+                f"social-anxiety:{mode}",
+            )
+            question = _pick_reply_variant(
+                [
+                    "这种情况通常在哪些场合最明显？",
+                    "最近哪一次让您最强烈地觉得别人都在看您？",
+                    "紧张出现时，您通常能继续待在那里，还是会想马上离开？",
+                ],
+                compact,
+                f"social-anxiety-question:{mode}",
+            )
+            return f"{opener}{question}"
+        opener = _pick_reply_variant(
+            [
+                "这件事会让您反复琢磨，说明它对您确实很重要。",
+                "这件事听起来已经占用了不少心思，确实不容易放下。",
+                "您不是随便问问，这件事背后应该有真实的压力和困扰。",
+                "这份困扰持续存在时，人会很累，也需要把最卡住的一点说清楚。",
+            ],
+            compact,
+            f"general:{mode}",
+        )
+        if mode == "companion":
+            question = _pick_reply_variant(
+                [
+                    "您愿意先从最近一次发生时的具体情况说起吗？",
+                    "您更想先说说发生了什么，还是当时的感受？",
+                    "这件事里，最让您放不下的是哪一刻？",
+                ],
+                compact,
+                f"general-companion-question:{mode}",
+            )
+            return f"{opener}{question}"
+        question = _pick_reply_variant(
+            [
+                "您最希望先讲清楚的是发生了什么，还是当时最难受的感受？",
+                "这件事目前最影响您的是情绪、关系，还是日常状态？",
+                "您希望我先听您完整说说，还是一起理出一个下一步？",
+            ],
+            compact,
+            f"general-interview-question:{mode}",
+        )
+        return f"{opener}{question}"
 
     def _handle_help_triage(
         self,
@@ -2408,6 +2751,19 @@ class AgentAdapter:
         text: str,
     ) -> str | None:
         compact = re.sub(r"\s+", "", text)
+        self_contained_correction = bool(
+            re.search(r"不是.{1,12}[，,]?是", compact)
+        )
+        explicit_phrase = any(
+            phrase in compact for phrase in EXPLICIT_CORRECTION_PHRASES
+        )
+        previous_context = bool(state.last_focus_text)
+        if (
+            not state.last_reply
+            and not self_contained_correction
+            and not (explicit_phrase and previous_context)
+        ):
+            return None
         current_analysis = analyze_utterance(text)
         explicit = current_analysis.is_correction or any(
             phrase in compact for phrase in EXPLICIT_CORRECTION_PHRASES
