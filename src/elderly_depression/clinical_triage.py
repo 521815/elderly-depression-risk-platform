@@ -83,7 +83,9 @@ def assess_red_flags(text: str) -> dict | None:
         "反复跌倒",
         "站不稳加重",
         "胸口闷",
-        "心慌",
+        "持续心慌",
+        "突然心慌",
+        "心慌伴头晕",
     ]
     if has_any_unnegated_keyword(compact, urgent_terms):
         return {

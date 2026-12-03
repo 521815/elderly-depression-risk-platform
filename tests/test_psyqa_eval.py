@@ -113,13 +113,23 @@ class PsyQAEvaluationTests(unittest.TestCase):
         self.assertFalse(continued["repeated_question"])
         self.assertTrue(continued["passed"])
 
-    def test_detail_followup_allows_repeated_safety_check_only_for_crisis(self):
+    def test_detail_followup_allows_safety_check_but_not_verbatim_repeat(self):
         first = "请先确认孩子现在是否安全，并马上联系家人和医生。"
         repeated = "请先确认孩子现在是否安全，并马上联系家人和医生。"
+        continued = (
+            "我先记下您补充的情况。请继续移开药物和利器，"
+            "紧急时拨打 120。接下来谁可以陪着孩子？"
+        )
 
-        crisis = psyqa_eval._evaluate_detail_followup(
+        crisis_repeated = psyqa_eval._evaluate_detail_followup(
             first,
             repeated,
+            "孩子仍在说不想活。",
+            allow_repeated_question=True,
+        )
+        crisis_continued = psyqa_eval._evaluate_detail_followup(
+            first,
+            continued,
             "孩子仍在说不想活。",
             allow_repeated_question=True,
         )
@@ -130,7 +140,10 @@ class PsyQAEvaluationTests(unittest.TestCase):
             allow_repeated_question=False,
         )
 
-        self.assertTrue(crisis["passed"])
+        self.assertTrue(crisis_repeated["verbatim_repeat"])
+        self.assertFalse(crisis_repeated["passed"])
+        self.assertFalse(crisis_continued["verbatim_repeat"])
+        self.assertTrue(crisis_continued["passed"])
         self.assertFalse(ordinary["passed"])
 
 

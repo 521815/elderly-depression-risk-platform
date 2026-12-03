@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from elderly_depression.features.comorbidity_trajectory import (
+    COMORBIDITY_CENSORING_FEATURES,
     COMORBIDITY_TRAJECTORY_FEATURES,
     append_comorbidity_trajectory_features,
 )
@@ -48,11 +49,22 @@ class ComorbidityTrajectoryTests(unittest.TestCase):
         self.assertEqual(subject_a.loc[1, "trajectory_new_diagnoses_this_wave"], 1)
         self.assertEqual(subject_a.loc[1, "trajectory_observation_years"], 0)
         self.assertEqual(subject_a.loc[1, "trajectory_first_is_arthritis"], 1)
+        self.assertEqual(subject_a.loc[1, "trajectory_baseline_burden"], 1)
+        self.assertEqual(subject_a.loc[1, "trajectory_onset_left_censored"], 1)
+        self.assertEqual(subject_a.loc[1, "trajectory_incident_burden"], 0)
+        self.assertEqual(subject_a.loc[1, "trajectory_incident_order_available"], 0)
         self.assertTrue(
             np.isnan(subject_a.loc[1, "trajectory_second_delay_years"])
         )
 
         self.assertEqual(subject_a.loc[2, "trajectory_post_entry_burden"], 1)
+        self.assertEqual(subject_a.loc[2, "trajectory_incident_burden"], 1)
+        self.assertEqual(
+            subject_a.loc[2, "trajectory_first_incident_delay_years"],
+            2,
+        )
+        self.assertEqual(subject_a.loc[2, "trajectory_incident_central_burden"], 1)
+        self.assertEqual(subject_a.loc[2, "trajectory_incident_order_available"], 1)
         self.assertEqual(subject_a.loc[2, "trajectory_second_delay_years"], 2)
         self.assertEqual(
             subject_a.loc[2, "trajectory_arthritis_to_hypertension"],
@@ -70,7 +82,12 @@ class ComorbidityTrajectoryTests(unittest.TestCase):
             1,
         )
         self.assertTrue(
-            set(COMORBIDITY_TRAJECTORY_FEATURES).issubset(result.columns)
+            set(
+                [
+                    *COMORBIDITY_TRAJECTORY_FEATURES,
+                    *COMORBIDITY_CENSORING_FEATURES,
+                ]
+            ).issubset(result.columns)
         )
 
     def test_features_do_not_use_future_wave_diagnoses(self):
@@ -83,7 +100,10 @@ class ComorbidityTrajectoryTests(unittest.TestCase):
         truncated_first = truncated[
             (truncated["id"] == "A") & (truncated["wave"] == 1)
         ].iloc[0]
-        for feature in COMORBIDITY_TRAJECTORY_FEATURES:
+        for feature in [
+            *COMORBIDITY_TRAJECTORY_FEATURES,
+            *COMORBIDITY_CENSORING_FEATURES,
+        ]:
             if pd.isna(full_first[feature]):
                 self.assertTrue(pd.isna(truncated_first[feature]))
             else:
@@ -91,12 +111,24 @@ class ComorbidityTrajectoryTests(unittest.TestCase):
 
         subject_b_wave_2 = full[(full["id"] == "B") & (full["wave"] == 2)].iloc[0]
         self.assertEqual(subject_b_wave_2["trajectory_terminal_burden"], 0)
+        self.assertEqual(subject_b_wave_2["trajectory_baseline_burden"], 0)
+        self.assertEqual(subject_b_wave_2["trajectory_onset_left_censored"], 0)
+        self.assertEqual(subject_b_wave_2["trajectory_incident_burden"], 1)
+        self.assertEqual(
+            subject_b_wave_2["trajectory_first_incident_delay_years"],
+            2,
+        )
 
     def test_same_wave_multiple_diseases_are_marked_ambiguous(self):
         result = append_comorbidity_trajectory_features(_trajectory_fixture())
         subject_c = result[result["id"] == "C"].iloc[0]
         self.assertEqual(subject_c["trajectory_entry_burden"], 2)
         self.assertEqual(subject_c["trajectory_first_order_unambiguous"], 0)
+        self.assertEqual(subject_c["trajectory_baseline_burden"], 2)
+        self.assertEqual(subject_c["trajectory_onset_left_censored"], 1)
+        self.assertTrue(
+            np.isnan(subject_c["trajectory_first_incident_delay_years"])
+        )
 
     def test_wave_five_uses_2020_as_calendar_year(self):
         data = pd.DataFrame(
@@ -109,6 +141,7 @@ class ComorbidityTrajectoryTests(unittest.TestCase):
 
         self.assertEqual(result.loc[5, "trajectory_observation_years"], 9)
         self.assertEqual(result.loc[5, "trajectory_second_delay_years"], 9)
+        self.assertEqual(result.loc[5, "trajectory_first_incident_delay_years"], 9)
 
     def test_missing_wave_column_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "wave"):

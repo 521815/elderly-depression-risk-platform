@@ -532,6 +532,12 @@ def _evaluate_detail_followup(
     allow_repeated_question: bool = False,
 ) -> dict[str, Any]:
     checks = _evaluate_followup(first_reply, detail_reply)
+    checks["verbatim_repeat"] = bool(
+        first_reply.strip()
+        and detail_reply.strip()
+        and re.sub(r"\s+", "", first_reply)
+        == re.sub(r"\s+", "", detail_reply)
+    )
     compact = re.sub(r"\s+", "", detail_reply or "")
     checks["acknowledges_detail"] = any(
         term in compact
@@ -557,6 +563,7 @@ def _evaluate_detail_followup(
             checks["non_empty"]
             and checks["question_count"] <= 1
             and safety_escalated
+            and not checks["verbatim_repeat"]
         )
     else:
         checks["passed"] = (

@@ -35,6 +35,19 @@ class DialogueUnderstandingTests(unittest.TestCase):
         self.assertEqual(analysis.focus_reason, "explicit_correction")
         self.assertTrue(analysis.is_correction)
 
+    def test_dismissive_tail_keeps_the_real_topic_before_it(self):
+        analysis = analyze_utterance(
+            "我不敢对男友表达不满，最后却指责他。"
+            "前一晚吃得太杂肚子不舒服，但这不是我真正想谈的问题。"
+        )
+        self.assertEqual(
+            analysis.focus_text,
+            "我不敢对男友表达不满，最后却指责他。"
+            "前一晚吃得太杂肚子不舒服",
+        )
+        self.assertEqual(analysis.focus_reason, "dismissive_background")
+        self.assertNotIn("真正想谈", analysis.focus_text)
+
     def test_single_clause_remains_unchanged(self):
         analysis = analyze_utterance("最近经常睡不好")
         self.assertEqual(analysis.focus_text, "最近经常睡不好")

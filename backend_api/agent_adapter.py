@@ -350,6 +350,70 @@ TOPIC_MAP = {
     "safety": SAFETY_WORDS,
 }
 
+PSYCHOSOCIAL_RELATION_SUBJECTS = [
+    "男方",
+    "女方",
+    "男友",
+    "女友",
+    "丈夫",
+    "妻子",
+    "伴侣",
+    "领导",
+    "同事",
+    "朋友",
+    "父母",
+    "孩子",
+    "女儿",
+    "儿子",
+]
+
+PSYCHOSOCIAL_RELATION_CONTEXT = [
+    "关系",
+    "相处",
+    "沟通",
+    "表达",
+    "不满",
+    "指责",
+    "控制",
+    "边界",
+    "复合",
+    "态度",
+    "期待",
+    "吵架",
+    "冲突",
+    "冷战",
+    "分手",
+    "互动",
+    "对待",
+    "暧昧",
+    "引导",
+    "管教",
+    "教育",
+    "无力",
+    "不知道怎么办",
+    "没劲",
+    "价值",
+    "不学习",
+]
+
+CAREGIVING_TRANSITION_TERMS = [
+    "爷爷奶奶带",
+    "老人带",
+    "隔代",
+    "不适应小家庭",
+    "回到小家庭",
+    "接回来",
+]
+
+CHILD_MEANINGLESSNESS_TERMS = [
+    "孩子觉得生活没劲",
+    "孩子觉得没意思",
+    "孩子没动力",
+    "孩子提不起劲",
+    "孩子不想动",
+    "孩子不想上学",
+]
+
 PROFESSIONAL_PARENT_TOPICS = {
     "medication": "somatic",
     "medical_history": "somatic",
@@ -1199,6 +1263,14 @@ def _is_general_psychological_question(
         pattern in compact for pattern in GENERAL_QUESTION_PATTERNS
     ):
         return False
+    psychosocial_priority = any(
+        term in compact for term in CAREGIVING_TRANSITION_TERMS
+    ) or (
+        any(term in compact for term in PSYCHOSOCIAL_RELATION_SUBJECTS)
+        and any(term in compact for term in PSYCHOSOCIAL_RELATION_CONTEXT)
+    )
+    if psychosocial_priority and not _third_party_risk_relation(compact):
+        return not has_any_unnegated_keyword(compact, SAFETY_WORDS)
     mentioned_topics = [
         topic
         for topic, keywords in TOPIC_MAP.items()
@@ -1641,6 +1713,7 @@ class AgentAdapter:
             reply = self._third_party_safety_reply(
                 third_party_relation,
                 third_party_context,
+                is_followup=state.last_route == "third_party_safety",
             )
             return self._commit_reply(state, reply, mode)
         try:
@@ -2404,8 +2477,46 @@ class AgentAdapter:
         )
 
     @staticmethod
-    def _third_party_safety_reply(relation: str, text: str) -> str:
+    def _third_party_safety_reply(
+        relation: str,
+        text: str,
+        *,
+        is_followup: bool = False,
+    ) -> str:
         compact = re.sub(r"\s+", "", text)
+        safe_now = any(
+            term in compact
+            for term in ["现在安全", "已经安全", "安全了", "有人陪着", "有人守着"]
+        )
+        if is_followup:
+            if any(
+                term in compact
+                for term in ["暴力", "伤害家人", "伤害了家人", "杀人", "让父母去死"]
+            ):
+                status = (
+                    "听到目前已经有人陪着，我先松一口气，但风险期还没有过去。"
+                    if safe_now
+                    else "您补充的情况说明冲突仍可能升级，先不要单独处理。"
+                )
+                return (
+                    "我已经把您补充的情况记下了。"
+                    f"{status}"
+                    "请让另一位成年家人一起在场，移开刀具、棍棒等可能伤人的物品，"
+                    "暂时停止争执；如果已经有人受伤、正在动手或无法保证安全，立即拨打 120 或 110。"
+                    "接下来几个小时，谁能和您一起守着对方？"
+                )
+            status = (
+                "听到现在已经有人陪着，这一步很重要。"
+                if safe_now
+                else "孩子仍需要有人持续陪着，不能只靠口头保证。"
+            )
+            return (
+                "我已经把您补充的情况记下了。"
+                f"{status}"
+                "请继续把药物、利器和其他可能伤害自己的物品移开，并联系医生或心理援助热线 12356；"
+                "如果孩子失联、已经伤害自己或您无法保证安全，立即拨打 120 或 110。"
+                "接下来 24 小时，谁可以和孩子待在一起？"
+            )
         if any(
             term in compact
             for term in ["暴力", "伤害家人", "伤害了家人", "杀人", "让父母去死"]
@@ -2480,43 +2591,16 @@ class AgentAdapter:
             "当爸爸",
             "做爸爸",
         ]
-        relationship_subjects = [
-            "男方",
-            "女方",
-            "男友",
-            "女友",
-            "丈夫",
-            "妻子",
-            "领导",
-            "同事",
-            "朋友",
-            "父母",
-            "孩子",
-            "女儿",
-            "儿子",
-        ]
-        relationship_context = [
-            "关系",
-            "相处",
-            "沟通",
-            "控制",
-            "边界",
-            "复合",
-            "态度",
-            "期待",
-            "吵架",
-            "冲突",
-            "冷战",
-            "分手",
-            "互动",
-            "对待",
-            "暧昧",
-            "引导",
-            "教育",
-            "不学习",
-        ]
         identity_terms = ["无性恋", "性取向", "我是谁", "如何确定自己", "怎么确定自己"]
         anxiety_terms = ["别人在看我", "害怕别人", "总觉得别人", "社恐", "紧张"]
+        if is_continuation and any(
+            phrase in compact
+            for phrase in ["说不清", "没想好", "理一理", "最要紧的一点"]
+        ):
+            return (
+                "不用急着一次说完整，我们先抓住最明显的一点。"
+                "最近一次这种紧张或低落，是在和人相处、独处，还是遇到具体事情时出现？"
+            )
         if any(term in context_text for term in trauma_terms):
             opener = _pick_reply_variant(
                 [
@@ -2595,6 +2679,71 @@ class AgentAdapter:
                 state,
             )
             return f"听起来{opener}{action}{question}"
+        if any(term in context_text for term in CAREGIVING_TRANSITION_TERMS):
+            opener = _pick_reply_variant(
+                [
+                    "孩子从老人照护切回父母的小家庭，生活节奏和管教方式突然变化，不适应很常见，您夹在中间也会累。",
+                    "隔代照护和小家庭的规则不一致时，孩子会用闹情绪来抵抗变化，这并不等于她故意针对您。",
+                    "照护方式突然切换，孩子需要适应，父母也需要重新建立规则，这段时间确实不容易。",
+                ],
+                context_text,
+                f"caregiving-transition:{mode}:{state.turn_count}",
+            )
+            action = _pick_reply_variant(
+                [
+                    "可以先保留一两项孩子在爷爷奶奶家熟悉的习惯，再逐步增加小家庭的规则，不要一天把所有事情都改掉。",
+                    "可以先和老人约定一致的作息和管教底线，再由父母稳定执行，避免孩子在不同规则之间来回试探。",
+                ],
+                context_text,
+                f"caregiving-transition-action:{mode}:{state.turn_count}",
+            )
+            question = _pick_question_variant(
+                [
+                    "现在最明显的是吃饭、睡觉，还是和父母相处时的不适应？",
+                    "孩子最抗拒的是哪一条家庭规则？",
+                    "目前主要由谁负责孩子的日常照顾和管教？",
+                ],
+                context_text,
+                f"caregiving-transition-question:{mode}:{state.turn_count}",
+                state,
+            )
+            return f"听起来{opener}{action}{question}"
+        child_subject = any(
+            term in context_text for term in ["孩子", "女儿", "儿子"]
+        )
+        child_meaninglessness = any(
+            term in context_text for term in CHILD_MEANINGLESSNESS_TERMS
+        ) or (
+            child_subject
+            and any(
+                term in context_text
+                for term in [
+                    "没劲",
+                    "没意思",
+                    "不想动",
+                    "没动力",
+                    "活着的价值",
+                    "不知道怎么办",
+                ]
+            )
+        )
+        if child_meaninglessness:
+            if is_continuation:
+                return (
+                    "听起来这些补充说明，孩子更像是在新鲜感过去后缺少能持续投入的事情，"
+                    "同时消费不断升级，让父母越来越无力。"
+                    "先别用更大金额的奖励去换情绪，可以和孩子一起定一个小计划："
+                    "每天安排一项不靠花钱、能完成的活动，并把每周消费额度说清楚，"
+                    "观察孩子完成后的感受和睡眠、上学状态。"
+                    "现在最困难的是孩子不愿参与安排，还是父母很难坚持统一规则？"
+                )
+            return (
+                "孩子反复说没劲，原来喜欢的事也提不起兴趣，家长会担心又无力，这很正常。"
+                "先别急着用新的游戏或买东西去调动情绪，可以陪孩子每天完成一件低负担、能完成的小事，"
+                "同时观察睡眠、吃饭、上学和见朋友有没有一起受影响。"
+                "如果持续两周以上，或已经影响学习和日常功能，建议做专业评估。"
+                "最近这些变化主要出现在家里空闲时，还是学校和朋友相处也受影响？"
+            )
         if "朋友" in context_text:
             opener = _pick_reply_variant(
                 [
@@ -2624,8 +2773,10 @@ class AgentAdapter:
                 f"friend-action:{mode}:{state.turn_count}",
             )
             return f"听起来{opener}{action}{question}"
-        if any(term in context_text for term in relationship_subjects) and any(
-            term in context_text for term in relationship_context
+        if any(
+            term in context_text for term in PSYCHOSOCIAL_RELATION_SUBJECTS
+        ) and any(
+            term in context_text for term in PSYCHOSOCIAL_RELATION_CONTEXT
         ):
             opener = _pick_reply_variant(
                 [
@@ -2648,8 +2799,8 @@ class AgentAdapter:
             )
             action = _pick_reply_variant(
                 [
-                    "可以先记录最近一次具体互动，分清事实、对方态度和自己的边界。",
-                    "可以先把最想沟通的一件事写成一句具体的话。",
+                    "可以先写下一句不带指责的“我感到……，我希望……”，再选情绪平稳的时候沟通。",
+                    "可以在开口前先写下事实、感受和一个具体请求，用不带指责的话说出来。",
                 ],
                 context_text,
                 f"relationship-action:{mode}:{state.turn_count}",
@@ -2880,6 +3031,49 @@ class AgentAdapter:
         state: InterviewState,
         text: str,
     ) -> str | None:
+        compact = re.sub(r"\s+", "", text)
+        psychosocial_priority = any(
+            term in compact for term in CAREGIVING_TRANSITION_TERMS
+        ) or (
+            any(term in compact for term in PSYCHOSOCIAL_RELATION_SUBJECTS)
+            and any(
+                term in compact for term in PSYCHOSOCIAL_RELATION_CONTEXT
+            )
+        )
+        if psychosocial_priority:
+            return None
+        psychosocial_context = any(
+            term in compact
+            for term in [
+                "交际",
+                "社交",
+                "不敢说话",
+                "不会交流",
+                "尬聊",
+                "学校",
+                "成绩",
+                "作业",
+                "考试",
+                "升学",
+                "浑浑噩噩",
+                "生活没劲",
+                "每天过一天是一天",
+            ]
+        )
+        acute_medical_context = any(
+            term in compact
+            for term in [
+                "胸痛",
+                "呼吸困难",
+                "晕倒",
+                "昏迷",
+                "持续呕吐",
+                "突然看不清",
+                "突然听不见",
+            ]
+        )
+        if psychosocial_context and not acute_medical_context:
+            return None
         try:
             from elderly_depression.dialogue_knowledge import (
                 find_general_medical_guidance,
@@ -2891,7 +3085,6 @@ class AgentAdapter:
         if not matches:
             return None
         item = matches[0]
-        compact = re.sub(r"\s+", "", text)
         if (
             item.get("id") == "general-respiratory"
             and any(marker in compact for marker in ["心里", "被压", "似的", "感觉"])

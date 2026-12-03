@@ -238,7 +238,18 @@ def analyze_utterance(text: str) -> UtteranceAnalysis:
     elif marker is not None:
         marker_index, marker_text = marker
         tail = value[marker_index + len(marker_text) :].strip("，,。；; ")
-        if tail:
+        dismissive_tail = bool(
+            re.match(
+                r"^(?:这|那)?不是(?:我)?(?:真正)?"
+                r"(?:想谈|想说|重点|主要问题)",
+                tail,
+            )
+        )
+        if dismissive_tail:
+            focus_text = value[:marker_index].strip("，,。；; ")
+            focus_reason = "dismissive_background"
+            background_text = ""
+        elif tail:
             background_text = value[:marker_index].strip("，,。；; ")
             if marker_text == "而是" or re.match(r"^是(?!不是|否)", tail):
                 tail = re.sub(r"^(?:而是|是)", "", tail).strip()

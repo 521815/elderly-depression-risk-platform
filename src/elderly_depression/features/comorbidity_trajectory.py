@@ -64,6 +64,17 @@ COMORBIDITY_TRAJECTORY_FEATURES = [
     "trajectory_arthritis_hypertension_to_diabetes",
 ]
 
+COMORBIDITY_CENSORING_FEATURES = [
+    "trajectory_baseline_burden",
+    "trajectory_onset_left_censored",
+    "trajectory_incident_burden",
+    "trajectory_first_incident_delay_years",
+    "trajectory_incident_progression_rate",
+    "trajectory_incident_central_burden",
+    "trajectory_incident_terminal_burden",
+    "trajectory_incident_order_available",
+]
+
 
 def _chronic_columns(df: pd.DataFrame) -> list[str]:
     return [
@@ -136,7 +147,10 @@ def append_comorbidity_trajectory_features(
         kind="mergesort",
     )
 
-    for feature in COMORBIDITY_TRAJECTORY_FEATURES:
+    for feature in [
+        *COMORBIDITY_TRAJECTORY_FEATURES,
+        *COMORBIDITY_CENSORING_FEATURES,
+    ]:
         result[feature] = np.nan
 
     for _, subject_rows in ordered.groupby(
@@ -144,6 +158,9 @@ def append_comorbidity_trajectory_features(
         sort=False,
     ):
         first_observed: dict[str, float] = {}
+        baseline_active_fields: set[str] | None = None
+        baseline_wave = np.nan
+        first_incident_wave = np.nan
         for position, row in subject_rows.iterrows():
             wave = row["__trajectory_wave__"]
             if pd.isna(wave):
@@ -165,9 +182,17 @@ def append_comorbidity_trajectory_features(
             active_fields = {
                 column.removeprefix("chronic_") for column in active
             }
+            if baseline_active_fields is None:
+                baseline_active_fields = set(active_fields)
+                baseline_wave = float(wave)
             new_fields = active_fields - set(first_observed)
             for disease in new_fields:
                 first_observed[disease] = float(wave)
+                if (
+                    disease not in baseline_active_fields
+                    and pd.isna(first_incident_wave)
+                ):
+                    first_incident_wave = float(wave)
 
             first_wave = min(first_observed.values()) if first_observed else np.nan
             entry_burden = (
@@ -201,6 +226,46 @@ def append_comorbidity_trajectory_features(
             )
             result.at[position, "trajectory_recent_diagnosis"] = float(
                 bool(new_fields)
+            )
+            baseline_fields = baseline_active_fields or set()
+            incident_fields = active_fields - baseline_fields
+            baseline_burden = float(len(baseline_fields))
+            incident_delay = (
+                float(
+                    WAVE_YEAR.get(int(first_incident_wave), first_incident_wave)
+                    - WAVE_YEAR.get(int(baseline_wave), baseline_wave)
+                )
+                if not pd.isna(first_incident_wave)
+                else np.nan
+            )
+            years_since_baseline = float(
+                WAVE_YEAR.get(int(wave), wave)
+                - WAVE_YEAR.get(int(baseline_wave), baseline_wave)
+            )
+            result.at[position, "trajectory_baseline_burden"] = baseline_burden
+            result.at[position, "trajectory_onset_left_censored"] = float(
+                baseline_burden > 0
+            )
+            result.at[position, "trajectory_incident_burden"] = float(
+                len(incident_fields)
+            )
+            result.at[
+                position,
+                "trajectory_first_incident_delay_years",
+            ] = incident_delay
+            result.at[position, "trajectory_incident_progression_rate"] = (
+                float(len(incident_fields) / max(years_since_baseline, 1.0))
+                if not pd.isna(years_since_baseline)
+                else np.nan
+            )
+            result.at[position, "trajectory_incident_central_burden"] = float(
+                len(incident_fields.intersection(CENTRAL_DISEASES))
+            )
+            result.at[position, "trajectory_incident_terminal_burden"] = float(
+                len(incident_fields.intersection(TERMINAL_DISEASES))
+            )
+            result.at[position, "trajectory_incident_order_available"] = float(
+                not pd.isna(incident_delay)
             )
             result.at[position, "trajectory_observation_years"] = (
                 observed_years

@@ -14,6 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from elderly_depression.features.comorbidity_trajectory import (  # noqa: E402
+    COMORBIDITY_CENSORING_FEATURES,
     COMORBIDITY_TRAJECTORY_FEATURES,
     append_comorbidity_trajectory_features,
 )
@@ -38,9 +39,13 @@ def main() -> None:
 
     data = pd.read_csv(args.charls, low_memory=False)
     trajectory = append_comorbidity_trajectory_features(data)
+    sensitivity_features = [
+        *COMORBIDITY_TRAJECTORY_FEATURES,
+        *COMORBIDITY_CENSORING_FEATURES,
+    ]
     coverage = {
         feature: float(trajectory[feature].notna().mean())
-        for feature in COMORBIDITY_TRAJECTORY_FEATURES
+        for feature in sensitivity_features
     }
     subject_waves = data.groupby("id")["wave"].nunique()
     audit = {
@@ -50,6 +55,8 @@ def main() -> None:
         "waves": sorted(int(value) for value in data["wave"].dropna().unique()),
         "subjects_with_multiple_waves": int((subject_waves >= 2).sum()),
         "trajectory_feature_coverage": coverage,
+        "main_model_trajectory_features": COMORBIDITY_TRAJECTORY_FEATURES,
+        "sensitivity_features_not_in_main_model": COMORBIDITY_CENSORING_FEATURES,
         "wave6_used": False,
         "note": (
             "仅使用当前已授权的 Wave 1-5；Wave 6 未获授权，不进入特征、训练或验证。"

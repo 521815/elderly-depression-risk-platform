@@ -124,6 +124,199 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertIn("社交孤立", snapshot["risk_cues"])
         self.assertNotIn("兴趣减退", snapshot["risk_cues"])
 
+    def test_relationship_conflict_gets_specific_communication_guidance(self):
+        agent = AgentAdapter(api_key=None)
+        text = (
+            "不敢和男友直接表达自己的不满，转头就指责？"
+            "我们认识五年，每次我嘴上说理解，心里却一直生气，最后因为小事爆发。"
+            "前一晚吃得太杂肚子不舒服，但这不是我真正想谈的问题。"
+        )
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": text,
+                }
+            ],
+            {"mode": "interview"},
+            session_id="scenario-relationship-communication",
+        )
+
+        self.assertIn("关系", reply)
+        self.assertIn("不带指责", reply)
+        self.assertNotIn("肚子", reply)
+        self.assertLessEqual(reply.count("？"), 1)
+
+    def test_caregiving_transition_gets_family_specific_guidance(self):
+        agent = AgentAdapter(api_key=None)
+        text = (
+            "爷爷奶奶带得过，如何解决女儿不适应小家庭的问题？"
+            "女儿从出生起主要由老人照顾，现在接回小家庭后不愿意接受父母管教，"
+            "老人也经常干预我们的安排。"
+        )
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": text,
+                }
+            ],
+            {"mode": "interview"},
+            session_id="scenario-caregiving-transition",
+        )
+
+        self.assertTrue(
+            "老人照护" in reply or "隔代照护" in reply,
+            reply,
+        )
+        self.assertIn("逐步", reply)
+        self.assertNotIn("您愿意多说说孩子最近的情况吗", reply)
+        self.assertLessEqual(reply.count("？"), 1)
+
+    def test_third_party_safety_followup_does_not_repeat_verbatim(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-third-party-safety-followup"
+        messages = [
+            {
+                "role": "user",
+                "text": "孩子有自杀倾向，觉得活着没意思，怎么办？",
+            }
+        ]
+        first = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+        messages.append({"role": "assistant", "text": first})
+        messages.append(
+            {
+                "role": "user",
+                "text": "孩子现在有人陪着，但家里还有药和刀。",
+            }
+        )
+        second = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertNotEqual(first, second)
+        self.assertIn("补充", second)
+        self.assertIn("24 小时", second)
+        self.assertIn("120", second)
+        self.assertLessEqual(second.count("？"), 1)
+
+    def test_child_meaninglessness_advice_is_not_self_help_triage(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": (
+                        "孩子觉得生活没劲，父母很无力，不知道怎么办？"
+                        "怎么帮孩子重新找到生活里的价值？"
+                    ),
+                }
+            ],
+            {"mode": "interview"},
+            session_id="scenario-child-meaninglessness",
+        )
+
+        self.assertIn("孩子", reply)
+        self.assertNotIn("自身安全、身体急症", reply)
+        self.assertIn("两周", reply)
+        self.assertLessEqual(reply.count("？"), 1)
+
+    def test_study_and_social_difficulty_is_not_routed_to_thyroid_reply(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": (
+                        "16岁女生，不敢和同学说话，学习提不起劲，"
+                        "每天浑浑噩噩，想到成绩就心慌，想要具体改善办法。"
+                    ),
+                }
+            ],
+            {"mode": "interview"},
+            session_id="scenario-study-social-difficulty",
+        )
+
+        self.assertNotIn("甲状腺", reply)
+        self.assertNotIn("血常规", reply)
+        self.assertLessEqual(reply.count("？"), 1)
+
+    def test_child_meaninglessness_detail_gets_new_specific_response(self):
+        for mode in ["interview", "companion"]:
+            with self.subTest(mode=mode):
+                agent = AgentAdapter(api_key=None)
+                session = f"scenario-child-detail-{mode}"
+                messages = [
+                    {
+                        "role": "user",
+                        "text": "孩子觉得生活没劲，很无力，该怎么解决？",
+                    }
+                ]
+                first = agent.chat(
+                    messages,
+                    {"mode": mode},
+                    session_id=session,
+                )
+                messages.append({"role": "assistant", "text": first})
+                messages.append(
+                    {
+                        "role": "user",
+                        "text": (
+                            "11岁的孩子原来喜欢玩游戏和买东西，"
+                            "现在新鲜感过去了，消费却越来越高，父母不知道怎么坚持规则。"
+                        ),
+                    }
+                )
+                followup = agent.chat(
+                    messages,
+                    {"mode": mode},
+                    session_id=session,
+                )
+
+                self.assertNotEqual(first, followup)
+                self.assertTrue(
+                    "消费" in followup or "每周" in followup,
+                    followup,
+                )
+                self.assertLessEqual(followup.count("？"), 1)
+
+    def test_vague_followup_does_not_repeat_the_same_question(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-vague-general-followup"
+        messages = [
+            {
+                "role": "user",
+                "text": "努力不让自己紧张恐惧，为什么这么敏感？",
+            }
+        ]
+        first = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+        messages.append({"role": "assistant", "text": first})
+        messages.append(
+            {
+                "role": "user",
+                "text": "我还是有点说不清，你先陪我把最要紧的一点理一理。",
+            }
+        )
+        followup = agent.chat(
+            messages,
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertNotEqual(first, followup)
+        self.assertIn("不用急着", followup)
+        self.assertLessEqual(followup.count("？"), 1)
+
     def test_partial_loneliness_is_not_medication_or_social_isolation(self):
         agent = AgentAdapter(api_key=None)
         reply = agent.chat(
