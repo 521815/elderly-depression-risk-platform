@@ -124,6 +124,25 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertIn("社交孤立", snapshot["risk_cues"])
         self.assertNotIn("兴趣减退", snapshot["risk_cues"])
 
+    def test_partial_loneliness_is_not_medication_or_social_isolation(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [{"role": "user", "text": "有时候会孤单，大部分时间还好"}],
+            {"mode": "interview"},
+            session_id="scenario-partial-loneliness",
+        )
+        snapshot = agent.snapshot(
+            {"mode": "interview"},
+            session_id="scenario-partial-loneliness",
+        )
+
+        self.assertIn("偶尔感到孤单", reply)
+        self.assertNotIn("漏服", reply)
+        self.assertNotIn("药盒", reply)
+        self.assertIn("偶发孤单", snapshot["risk_cues"])
+        self.assertNotIn("社交孤立", snapshot["risk_cues"])
+        self.assertNotIn("用药管理", snapshot["risk_cues"])
+
     def test_fall_is_not_misread_as_sleep_problem(self):
         agent = AgentAdapter(api_key=None)
         reply = agent.chat(

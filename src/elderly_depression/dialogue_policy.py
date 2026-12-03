@@ -585,6 +585,13 @@ def build_policy_response(
         has_any_unnegated_keyword(compact, [term])
         for term in ["孤单", "孤独", "没人说话", "没人陪"]
     ):
+        if positive_context and any(
+            term in compact for term in ["有时候", "偶尔", "有时"]
+        ):
+            return (
+                "大部分时间还好，偶尔感到孤单也会让人心里有些空。"
+                "通常在什么情况下这种孤单会更明显？"
+            )
         prefix = (
             "身边有人仍觉得孤单，说明缺少的可能是能说心里话的交流。"
             if positive_context

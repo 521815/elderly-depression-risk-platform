@@ -157,6 +157,17 @@ SCENARIOS = [
         "final_risk_cue_forbidden": ["兴趣减退"],
     },
     {
+        "name": "偶发孤单但大部分时间还好",
+        "turns": [
+            {
+                "text": "有时候会孤单，大部分时间还好",
+                "contains": ["偶尔感到孤单"],
+                "forbids": ["漏服", "药盒", "社交孤立"],
+            }
+        ],
+        "final_risk_cue_forbidden": ["社交孤立", "用药管理"],
+    },
+    {
         "name": "跌倒受伤风险",
         "turns": [
             {

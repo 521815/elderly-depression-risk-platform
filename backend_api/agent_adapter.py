@@ -1581,6 +1581,25 @@ class AgentAdapter:
             self._intent_cache.pop(next(iter(self._intent_cache)))
         return prediction
 
+    @staticmethod
+    def _prediction_has_lexical_support(
+        text: str,
+        prediction: dict,
+        mode: str,
+    ) -> bool:
+        intent = str(prediction.get("intent") or "")
+        topic = str(prediction.get("topic") or "")
+        if mode == "companion":
+            keywords = COMPANION_KEYWORDS.get(intent, [])
+        elif intent in PROFESSIONAL_KEYWORDS:
+            keywords = PROFESSIONAL_KEYWORDS[intent]
+        else:
+            keywords = TOPIC_MAP.get(topic or intent, [])
+        return bool(keywords) and has_any_unnegated_keyword(
+            re.sub(r"\s+", "", text),
+            keywords,
+        )
+
     def _handle_alliance_repair(
         self,
         state: InterviewState,
@@ -3274,12 +3293,22 @@ class AgentAdapter:
                 and prediction
                 and prediction.get("fastpath_allowed", True)
                 and prediction.get("confidence", 0) >= INTENT_FASTPATH_THRESHOLD
+                and self._prediction_has_lexical_support(
+                    focus,
+                    prediction,
+                    mode,
+                )
             ):
                 intent = str(prediction.get("intent") or "")
         elif (
             prediction
             and prediction.get("fastpath_allowed", True)
             and prediction.get("confidence", 0) >= INTENT_FASTPATH_THRESHOLD
+            and self._prediction_has_lexical_support(
+                focus,
+                prediction,
+                mode,
+            )
         ):
             intent = str(prediction.get("intent") or "")
         if mode == "companion" and not intent:
@@ -3542,6 +3571,11 @@ class AgentAdapter:
             marker in focus
             for marker in ["一个人", "没人说话", "没人陪", "孤单", "孤独", "没来看"]
         )
+        partial_loneliness = (
+            social_context
+            and bool(state.last_positive_context)
+            and any(term in focus for term in ["有时候", "偶尔", "有时"])
+        )
         for label, words in CUE_RULES:
             if label == "保护因素":
                 if (
@@ -3554,6 +3588,10 @@ class AgentAdapter:
                     state.protective_factors.append(label)
                 continue
             if label in state.risk_cues:
+                continue
+            if label == "社交孤立" and partial_loneliness:
+                if "偶发孤单" not in state.risk_cues:
+                    state.risk_cues.append("偶发孤单")
                 continue
             if label == "兴趣减退" and social_context and not any(
                 marker in focus
