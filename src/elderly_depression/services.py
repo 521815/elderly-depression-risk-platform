@@ -60,6 +60,20 @@ CHARLS_WAVE6_TRAJECTORY_TEMPORAL_COMPARISONS = (
     CHARLS_WAVE6_TRAJECTORY_DIR
     / "charls_comorbidity_temporal_comparisons.csv"
 )
+CHARLS_WAVE6_CALIBRATION_DIR = (
+    OUTPUT_DIR / "charls_wave6_calibration"
+)
+CHARLS_WAVE6_CALIBRATION_SUMMARY = (
+    CHARLS_WAVE6_CALIBRATION_DIR / "summary.csv"
+)
+CHARLS_WAVE6_CALIBRATION_COMPARISONS = (
+    CHARLS_WAVE6_CALIBRATION_DIR / "comparisons.csv"
+)
+CHARLS_WAVE6_CALIBRATION_AUDIT = (
+    CHARLS_WAVE6_CALIBRATION_DIR / "audit.json"
+)
+CHARLS_WAVE6_DRIFT_DIR = OUTPUT_DIR / "charls_wave6_drift"
+CHARLS_WAVE6_DRIFT_SUMMARY = CHARLS_WAVE6_DRIFT_DIR / "summary.json"
 MPDD_CSV = DATA_DIR / "mpdd_features.csv"
 MPDD_UPLOAD_CSV = DATA_DIR / "mpdd_features_uploaded.csv"
 MPDD_UTTERANCE_CSV = DATA_DIR / "mpdd_utterance_features.csv"
@@ -1774,6 +1788,24 @@ def charls_wave6_summary() -> dict:
             if CHARLS_WAVE6_TRAJECTORY_TEMPORAL_COMPARISONS.exists()
             else None
         ),
+        "calibration_summary": (
+            load_csv(CHARLS_WAVE6_CALIBRATION_SUMMARY).to_dict(
+                orient="records"
+            )
+            if CHARLS_WAVE6_CALIBRATION_SUMMARY.exists()
+            else None
+        ),
+        "calibration_comparisons": (
+            load_csv(CHARLS_WAVE6_CALIBRATION_COMPARISONS).to_dict(
+                orient="records"
+            )
+            if CHARLS_WAVE6_CALIBRATION_COMPARISONS.exists()
+            else None
+        ),
+        "calibration_audit": read_json_file(
+            CHARLS_WAVE6_CALIBRATION_AUDIT
+        ),
+        "drift_audit": read_json_file(CHARLS_WAVE6_DRIFT_SUMMARY),
     }
 
 

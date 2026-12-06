@@ -24,6 +24,7 @@ flowchart LR
 ## 数据来源
 
 - CHARLS：中国健康与养老追踪调查，本机已有 2011-2020 原始数据和 Harmonized CHARLS。项目先用 Harmonized 数据构建“人口学 + 共病 + 功能 + 生活方式 + CESD-10”标准表格集。
+- CHARLS Wave 6：2021-2023 数据已于 2026-12-06 获批并独立构建，9,547 名 60 岁以上且 CESD-10 完整受试者；包含合并 `DA011/DA012` 修复后的慢病状态和 `DA016` 首次诊断年份/年龄。Wave 6 作为候选训练与时间外验证队列，尚未直接替换线上主模型。
 - MPDD：Multimodal Personality-aware Depression Detection，面向患有基础疾病的中国老年人，含面部视频、语音、步态、BigFive-10 人格和 PHQ-9 标签。本机数据经官方许可协议申请获得，仅限学术研究，禁止商用或任何形式再分发。原始特征放在 `data/mpdd/`，加载器支持官方 `.npy` 特征目录，可在工作台一键聚合为 `data/mpdd_features.csv` 并训练单模态/融合基线。合规说明见 `docs/07_MPDD数据使用合规.md`。
 - CMDC：Chinese Multimodal Depression Corpus，含 78 名混合成人受试者、每人 12 道半结构化访谈题及文本/语音/面部特征。该数据仅用于中文多模态外部验证和领域适配，不是老年专属队列，不进入当前老年风险概率。合规与接入说明见 `docs/21_CMDC中文多模态外部验证接入.md`。
 

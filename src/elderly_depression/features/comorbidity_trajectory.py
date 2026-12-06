@@ -43,6 +43,7 @@ WAVE_YEAR = {
     3: 2015,
     4: 2018,
     5: 2020,
+    6: 2023,
 }
 
 COMORBIDITY_TRAJECTORY_FEATURES = [
@@ -89,15 +90,11 @@ def _normalise_binary(series: pd.Series) -> pd.Series:
     return values.where(values.isin([0, 1]))
 
 
-def _second_delay(first_waves: dict[str, float]) -> float:
-    ordered = sorted(set(first_waves.values()))
+def _second_delay(first_years: dict[str, float]) -> float:
+    ordered = sorted(set(first_years.values()))
     if len(ordered) < 2:
         return np.nan
-    first_wave = ordered[0]
-    second_wave = ordered[1]
-    first_year = WAVE_YEAR.get(int(first_wave), first_wave)
-    second_year = WAVE_YEAR.get(int(second_wave), second_wave)
-    return float(second_year - first_year)
+    return float(ordered[1] - ordered[0])
 
 
 def _strictly_precedes(
@@ -158,13 +155,23 @@ def append_comorbidity_trajectory_features(
         sort=False,
     ):
         first_observed: dict[str, float] = {}
+        first_observed_year: dict[str, float] = {}
         baseline_active_fields: set[str] | None = None
-        baseline_wave = np.nan
-        first_incident_wave = np.nan
+        baseline_year = np.nan
+        first_incident_year = np.nan
         for position, row in subject_rows.iterrows():
             wave = row["__trajectory_wave__"]
             if pd.isna(wave):
                 continue
+            source_year = pd.to_numeric(
+                pd.Series([row.get("source_year")]),
+                errors="coerce",
+            ).iloc[0]
+            calendar_year = (
+                float(source_year)
+                if pd.notna(source_year)
+                else float(WAVE_YEAR.get(int(wave), wave))
+            )
 
             known_values = {
                 column: row[column]
@@ -184,15 +191,16 @@ def append_comorbidity_trajectory_features(
             }
             if baseline_active_fields is None:
                 baseline_active_fields = set(active_fields)
-                baseline_wave = float(wave)
+                baseline_year = calendar_year
             new_fields = active_fields - set(first_observed)
             for disease in new_fields:
                 first_observed[disease] = float(wave)
+                first_observed_year[disease] = calendar_year
                 if (
                     disease not in baseline_active_fields
-                    and pd.isna(first_incident_wave)
+                    and pd.isna(first_incident_year)
                 ):
-                    first_incident_wave = float(wave)
+                    first_incident_year = calendar_year
 
             first_wave = min(first_observed.values()) if first_observed else np.nan
             entry_burden = (
@@ -204,10 +212,7 @@ def append_comorbidity_trajectory_features(
                 else np.nan
             )
             observed_years = (
-                float(
-                    WAVE_YEAR.get(int(wave), wave)
-                    - WAVE_YEAR.get(int(first_wave), first_wave)
-                )
+                float(calendar_year - min(first_observed_year.values()))
                 if first_observed
                 else np.nan
             )
@@ -216,7 +221,7 @@ def append_comorbidity_trajectory_features(
                 if first_observed
                 else np.nan
             )
-            second_delay = _second_delay(first_observed)
+            second_delay = _second_delay(first_observed_year)
 
             result.at[position, "trajectory_active_burden"] = float(
                 sum(active.values())
@@ -231,16 +236,12 @@ def append_comorbidity_trajectory_features(
             incident_fields = active_fields - baseline_fields
             baseline_burden = float(len(baseline_fields))
             incident_delay = (
-                float(
-                    WAVE_YEAR.get(int(first_incident_wave), first_incident_wave)
-                    - WAVE_YEAR.get(int(baseline_wave), baseline_wave)
-                )
-                if not pd.isna(first_incident_wave)
+                float(first_incident_year - baseline_year)
+                if not pd.isna(first_incident_year)
                 else np.nan
             )
             years_since_baseline = float(
-                WAVE_YEAR.get(int(wave), wave)
-                - WAVE_YEAR.get(int(baseline_wave), baseline_wave)
+                calendar_year - baseline_year
             )
             result.at[position, "trajectory_baseline_burden"] = baseline_burden
             result.at[position, "trajectory_onset_left_censored"] = float(

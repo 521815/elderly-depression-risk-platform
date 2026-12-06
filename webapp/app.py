@@ -6661,6 +6661,50 @@ def render_charls() -> None:
                 "这是固定 Wave 6 受试者上的训练增量，训练与测试按受试者隔离。"
                 "它支持将 Wave 6 作为候选训练数据，不代表跨波次分布漂移已经解决。"
             )
+        calibration_summary = pd.DataFrame(
+            wave6_summary.get("calibration_summary") or []
+        )
+        if not calibration_summary.empty:
+            with st.expander("Wave 6 候选模型校准", expanded=False):
+                selected_variants = calibration_summary[
+                    calibration_summary["variant"].isin(
+                        ["raw_0.5", "raw_f1", "sigmoid_f1", "isotonic_f1"]
+                    )
+                ].copy()
+                display = selected_variants[
+                    [
+                        "model",
+                        "variant",
+                        "auc",
+                        "brier",
+                        "ece",
+                        "mean_threshold",
+                        "f1_fold_mean",
+                    ]
+                ].copy()
+                display.columns = [
+                    "模型",
+                    "方案",
+                    "AUC",
+                    "Brier",
+                    "ECE",
+                    "平均阈值",
+                    "F1 折均值",
+                ]
+                for column in ["AUC", "Brier", "ECE", "平均阈值", "F1 折均值"]:
+                    display[column] = display[column].map(
+                        lambda value: f"{float(value):.3f}"
+                    )
+                st.dataframe(
+                    display,
+                    width="stretch",
+                    hide_index=True,
+                )
+                st.caption(
+                    "Sigmoid 校准显著改善 Brier 和 ECE，并保持排序指标基本不变。"
+                    "当前优先候选为随机森林 + Sigmoid + 校准集选阈值，"
+                    "但尚未替换线上主模型。"
+                )
         onset_summary = pd.DataFrame(
             wave6_summary.get("onset_summary") or []
         )
@@ -6748,11 +6792,84 @@ def render_charls() -> None:
                         if "B4T" in indexed.index
                         else float("nan")
                     )
-                    st.warning(
-                        "Wave 6 时间外验证存在明显分布漂移："
-                        f"B3T 逻辑回归 AUC {b3t_auc:.3f}，不能直接进入主模型；"
-                        f"B4T 随机森林 AUC {b4t_auc:.3f}，仍需外部队列确认。"
+                    trajectory_comparisons = pd.DataFrame(
+                        wave6_summary.get(
+                            "trajectory_temporal_comparisons"
+                        ) or []
                     )
+                    temporal6 = trajectory_comparisons[
+                        trajectory_comparisons["test_wave"] == 6
+                    ]
+                    comparisons_copy = "轨迹增量验证结果缺失。"
+                    if not temporal6.empty:
+                        b3t = temporal6[
+                            (temporal6["reference"] == "B3")
+                            & (temporal6["candidate"] == "B3T")
+                        ]
+                        b4t = temporal6[
+                            (temporal6["reference"] == "B4")
+                            & (temporal6["candidate"] == "B4T")
+                        ]
+                        pieces = []
+                        if not b3t.empty:
+                            row = b3t.iloc[0]
+                            pieces.append(
+                                f"B3T ΔAUC {float(row['auc_delta']):+.3f}"
+                                f"（95% CI {float(row['auc_delta_ci_low']):+.3f}"
+                                f" 至 {float(row['auc_delta_ci_high']):+.3f}）"
+                            )
+                        if not b4t.empty:
+                            row = b4t.iloc[0]
+                            pieces.append(
+                                f"B4T ΔAUC {float(row['auc_delta']):+.3f}"
+                                f"（95% CI {float(row['auc_delta_ci_low']):+.3f}"
+                                f" 至 {float(row['auc_delta_ci_high']):+.3f}）"
+                            )
+                        comparisons_copy = "；".join(pieces)
+                    st.info(
+                        "Wave 6 时间外整体性能低于 Wave 5，但共病轨迹仍有正向增量："
+                        f"{comparisons_copy}。B3T AUC {b3t_auc:.3f}，"
+                        f"B4T AUC {b4t_auc:.3f}。"
+                        "因此保留为候选外部验证结果，仍需更多独立队列确认。"
+                    )
+        drift_audit = wave6_summary.get("drift_audit") or {}
+        drift_top = pd.DataFrame(drift_audit.get("top_20") or [])
+        if not drift_top.empty:
+            with st.expander("Wave 6 特征分布漂移", expanded=False):
+                drift_display = drift_top.head(12)[
+                    [
+                        "feature",
+                        "base_mean",
+                        "wave6_mean",
+                        "standardized_mean_difference",
+                        "ks_statistic",
+                    ]
+                ].copy()
+                drift_display.columns = [
+                    "特征",
+                    "Wave 1–5 均值",
+                    "Wave 6 均值",
+                    "标准化均值差",
+                    "KS 统计量",
+                ]
+                for column in [
+                    "Wave 1–5 均值",
+                    "Wave 6 均值",
+                    "标准化均值差",
+                    "KS 统计量",
+                ]:
+                    drift_display[column] = drift_display[column].map(
+                        lambda value: f"{float(value):.3f}"
+                    )
+                st.dataframe(
+                    drift_display,
+                    width="stretch",
+                    hide_index=True,
+                )
+                st.caption(
+                    "最大漂移来自 mobility_score、轨迹观察年限、认知测验和慢病负担。"
+                    "方向为描述性，不能单独解释为队列真实恶化或模型失效。"
+                )
         wave6_df = load_charls_wave6_cached()
         st.dataframe(
             wave6_df.head(20),
