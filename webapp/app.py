@@ -3343,8 +3343,8 @@ def render_header(
         (
             "CHARLS Wave 6",
             status.get("charls_wave6_ready", False),
-            "已接入",
-            "待审核",
+            "已构建",
+            "已授权待构建",
         ),
         ("表格基线", status.get("tabular_report", False), "已训练", "未训练"),
         ("MPDD 特征", status.get("mpdd_ready", False), "已就绪", "待构建"),
@@ -6601,7 +6601,7 @@ def render_charls() -> None:
     st.markdown("#### CHARLS 第六轮（2021-2023）")
     wave6_summary = backend.charls_wave6_summary()
     if wave6_summary.get("ready"):
-        wave6_cols = st.columns(4)
+        wave6_cols = st.columns(5)
         wave6_cols[0].metric("第六轮样本", f"{wave6_summary['rows']:,}")
         wave6_cols[1].metric(
             "抑郁量表高风险率",
@@ -6612,6 +6612,147 @@ def render_charls() -> None:
             "覆盖年份",
             " / ".join(str(year) for year in wave6_summary["source_years"]),
         )
+        known_rate = wave6_summary.get("comorbidity_known_rate")
+        wave6_cols[4].metric(
+            "慢病字段完整",
+            f"{float(known_rate):.1%}" if known_rate is not None else "-",
+        )
+        onset_coverage = wave6_summary.get("onset_coverage") or {}
+        well_covered = sum(
+            float(value or 0) >= 0.8 for value in onset_coverage.values()
+        )
+        lower_coverage = [
+            column.removeprefix("chronic_")
+            for column, value in onset_coverage.items()
+            if value is not None and float(value) < 0.5
+        ]
+        st.caption(
+            "授权状态：2026-12-06 已获批，用于本项目学术研究。"
+            f"16 类慢病中 {well_covered} 类的首次诊断年份覆盖率达到 80% 以上；"
+            f"覆盖不足 50% 的字段：{', '.join(lower_coverage) or '无'}。"
+            "未覆盖值保持缺失，不做推断填充。"
+        )
+        increment = wave6_summary.get("increment_report") or {}
+        increment_summary = increment.get("summary") or {}
+        if increment_summary:
+            increment_cols = st.columns(2)
+            for column, model_name, label in [
+                (increment_cols[0], "logistic", "逻辑回归"),
+                (increment_cols[1], "random_forest", "随机森林"),
+            ]:
+                item = (increment_summary.get(model_name) or {}).get("auc")
+                if not item:
+                    continue
+                delta = item.get("delta_bootstrap_95ci") or [None, None]
+                column.metric(
+                    f"{label}固定 Wave 6 测试",
+                    f"{item['before_mean']:.3f} → {item['after_mean']:.3f}",
+                    help=(
+                        f"加入其余 Wave 6 训练样本后的 ΔAUC "
+                        f"{item['delta_mean']:+.4f}，95% CI "
+                        f"{delta[0]:+.4f} 至 {delta[1]:+.4f}"
+                    ),
+                )
+                column.caption(
+                    f"ΔAUC {item['delta_mean']:+.4f}，95% CI "
+                    f"{delta[0]:+.4f} 至 {delta[1]:+.4f}"
+                )
+            st.caption(
+                "这是固定 Wave 6 受试者上的训练增量，训练与测试按受试者隔离。"
+                "它支持将 Wave 6 作为候选训练数据，不代表跨波次分布漂移已经解决。"
+            )
+        onset_summary = pd.DataFrame(
+            wave6_summary.get("onset_summary") or []
+        )
+        if not onset_summary.empty:
+            with st.expander("精确发病时间特征验证", expanded=False):
+                onset_display = onset_summary[
+                    [
+                        "baseline_id",
+                        "n_features",
+                        "auc",
+                        "pr_auc",
+                        "brier",
+                        "f1",
+                    ]
+                ].copy()
+                onset_display.columns = [
+                    "编号",
+                    "变量数",
+                    "AUC",
+                    "PR-AUC",
+                    "Brier",
+                    "F1",
+                ]
+                for column in ["AUC", "PR-AUC", "Brier", "F1"]:
+                    onset_display[column] = onset_display[column].map(
+                        lambda value: f"{float(value):.3f}"
+                    )
+                st.dataframe(
+                    onset_display,
+                    width="stretch",
+                    hide_index=True,
+                )
+                st.caption(
+                    "DA016 首次诊断年龄/年份已完成独立验证。"
+                    "加入摘要或疾病级发病时间特征未改善 Wave 6 预测，"
+                    "因此当前不进入主模型，只保留为轨迹研究变量。"
+                )
+        temporal_trajectory = pd.DataFrame(
+            wave6_summary.get("trajectory_temporal_summary") or []
+        )
+        if not temporal_trajectory.empty:
+            wave6_rows = temporal_trajectory[
+                temporal_trajectory["test_wave"] == 6
+            ]
+            if not wave6_rows.empty:
+                with st.expander(
+                    "Wave 1–5 向 Wave 6 的时间外验证",
+                    expanded=False,
+                ):
+                    display = wave6_rows[
+                        [
+                            "baseline_id",
+                            "n_features",
+                            "auc",
+                            "pr_auc",
+                            "brier",
+                            "f1",
+                        ]
+                    ].copy()
+                    display.columns = [
+                        "编号",
+                        "变量数",
+                        "AUC",
+                        "PR-AUC",
+                        "Brier",
+                        "F1",
+                    ]
+                    for column in ["AUC", "PR-AUC", "Brier", "F1"]:
+                        display[column] = display[column].map(
+                            lambda value: f"{float(value):.3f}"
+                        )
+                    st.dataframe(
+                        display,
+                        width="stretch",
+                        hide_index=True,
+                    )
+                    indexed = wave6_rows.set_index("baseline_id")
+                    b3t_auc = (
+                        float(indexed.loc["B3T", "auc"])
+                        if "B3T" in indexed.index
+                        else float("nan")
+                    )
+                    b4t_auc = (
+                        float(indexed.loc["B4T", "auc"])
+                        if "B4T" in indexed.index
+                        else float("nan")
+                    )
+                    st.warning(
+                        "Wave 6 时间外验证存在明显分布漂移："
+                        f"B3T 逻辑回归 AUC {b3t_auc:.3f}，不能直接进入主模型；"
+                        f"B4T 随机森林 AUC {b4t_auc:.3f}，仍需外部队列确认。"
+                    )
         wave6_df = load_charls_wave6_cached()
         st.dataframe(
             wave6_df.head(20),
@@ -6620,8 +6761,8 @@ def render_charls() -> None:
         )
     elif wave6_summary.get("docs_ready"):
         st.info(
-            "第六轮用户手册、问卷和编码册已下载并通过官网 MD5 校验。"
-            "原始 Stata 数据受学术账号权限保护，登录后放入 "
+            "第六轮已获授权。用户手册、问卷和编码册已通过官网 MD5 校验。"
+            "原始 Stata 数据放入 "
             "`data/charls/wave6/raw/2021`、`2022`、`2023` 即可构建。"
         )
     else:
@@ -9317,17 +9458,23 @@ def render_comorbidity_trajectory_evidence() -> None:
     st.caption(
         f"数据：{int(audit.get('rows', 0)):,} 行 / "
         f"{int(audit.get('subjects', 0)):,} 名受试者 / "
-        f"Wave {audit.get('waves', [])}。Wave 6 未使用，等待正式授权。"
+        f"Wave {audit.get('waves', [])}。当前共病轨迹专项使用 wave1–5。"
     )
     archive_groups = archive_audit.get("groups") or {}
     authorized = archive_groups.get("wave1_5_existing_authorized") or {}
-    quarantined = archive_groups.get("wave6_pending_authorization") or {}
+    quarantined = (
+        archive_groups.get("wave6_authorized")
+        or archive_groups.get("wave6_pending_authorization")
+        or {}
+    )
+    wave6_status = archive_audit.get("wave6_status", "pending_authorization")
     if archive_audit:
         st.caption(
             "压缩包审计："
             f"{'通过' if archive_audit.get('zip_integrity') == 'ok' else '异常'}"
             f" · Wave 1–5 文件 {int(authorized.get('count', 0))} 个"
-            f" · Wave 6 隔离文件 {int(quarantined.get('count', 0))} 个"
+            f" · Wave 6 文件 {int(quarantined.get('count', 0))} 个"
+            f" · 状态 {'已授权' if wave6_status == 'authorized' else '待授权'}"
         )
 
     display = summary[
@@ -10016,9 +10163,10 @@ def render_about() -> None:
     if status.get("charls_wave5_ready"):
         charls_text = "CHARLS Wave 1–5 标准表与分组验证已就绪"
     wave6_text = (
-        "CHARLS Wave 6 已建立标准表，但尚未通过授权与模型准入检查"
+        "CHARLS Wave 6 已获授权并建立标准表，含首次诊断年份与年龄；"
+        "目前作为独立验证队列，尚未直接替换主模型"
         if status.get("charls_wave6_ready")
-        else "CHARLS Wave 6 文件不得进入训练、验证或风险评分，等待正式授权"
+        else "CHARLS Wave 6 已获授权，原始数据已准备，等待构建标准表"
     )
     if mpdd_ready:
         mpdd_path = backend.MPDD_UPLOAD_CSV if backend.MPDD_UPLOAD_CSV.exists() else backend.MPDD_CSV

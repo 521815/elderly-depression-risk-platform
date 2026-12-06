@@ -21,6 +21,7 @@ from .evaluation import classification_report_frame, imbalanced_metrics_frame
 from .imbalance import best_threshold, resample_train, scale_pos_weight
 from .models.llm_assessor import DialogueAssessor
 from .models.tabular import prepare_X
+from .data.charls import W6_CHRONIC_SOURCES
 from .data.mpdd import add_mpdd_binary_target, mpdd_label_audit
 from .data.feature_cache import load_parquet_features
 
@@ -34,6 +35,31 @@ CHARLS_WAVE6_RAW_ROOT = DATA_DIR / "charls" / "wave6" / "raw"
 CHARLS_WAVE6_DOCS_DIR = DATA_DIR / "charls" / "wave6" / "docs"
 CHARLS_WAVE6_CSV = DATA_DIR / "charls_wave6_standardized.csv"
 CHARLS_WAVE6_COMBINED_CSV = DATA_DIR / "charls_standardized_with_wave6.csv"
+CHARLS_WAVE6_AUDIT = OUTPUT_DIR / "charls_wave6_build_audit.json"
+CHARLS_WAVE6_INCREMENT_SUMMARY = (
+    OUTPUT_DIR / "charls_wave6_increment" / "summary.json"
+)
+CHARLS_WAVE6_ONSET_DIR = OUTPUT_DIR / "charls_wave6_onset"
+CHARLS_WAVE6_ONSET_SUMMARY = (
+    CHARLS_WAVE6_ONSET_DIR / "charls_wave6_onset_summary.csv"
+)
+CHARLS_WAVE6_ONSET_COMPARISONS = (
+    CHARLS_WAVE6_ONSET_DIR / "charls_wave6_onset_comparisons.csv"
+)
+CHARLS_WAVE6_ONSET_AUDIT = (
+    CHARLS_WAVE6_ONSET_DIR / "charls_wave6_onset_audit.json"
+)
+CHARLS_WAVE6_TRAJECTORY_DIR = (
+    OUTPUT_DIR / "comorbidity_trajectory_wave6"
+)
+CHARLS_WAVE6_TRAJECTORY_TEMPORAL_SUMMARY = (
+    CHARLS_WAVE6_TRAJECTORY_DIR
+    / "charls_comorbidity_temporal_summary.csv"
+)
+CHARLS_WAVE6_TRAJECTORY_TEMPORAL_COMPARISONS = (
+    CHARLS_WAVE6_TRAJECTORY_DIR
+    / "charls_comorbidity_temporal_comparisons.csv"
+)
 MPDD_CSV = DATA_DIR / "mpdd_features.csv"
 MPDD_UPLOAD_CSV = DATA_DIR / "mpdd_features_uploaded.csv"
 MPDD_UTTERANCE_CSV = DATA_DIR / "mpdd_utterance_features.csv"
@@ -636,9 +662,14 @@ def build_charls_wave6_dataset() -> pd.DataFrame:
         raw_root=CHARLS_WAVE6_RAW_ROOT,
         output_path=CHARLS_WAVE6_CSV,
     )
-    if CHARLS_CSV.exists():
+    existing_path = (
+        CHARLS_WAVE5_COMBINED_CSV
+        if CHARLS_WAVE5_COMBINED_CSV.exists()
+        else CHARLS_CSV
+    )
+    if existing_path.exists():
         merge_standardized_waves(
-            existing_path=CHARLS_CSV,
+            existing_path=existing_path,
             incoming=wave6,
             output_path=CHARLS_WAVE6_COMBINED_CSV,
         )
@@ -1687,8 +1718,10 @@ def charls_wave6_summary() -> dict:
         }
     df = pd.read_csv(CHARLS_WAVE6_CSV)
     chronic_cols = [column for column in df.columns if column.startswith("chronic_")]
+    audit = read_json_file(CHARLS_WAVE6_AUDIT) or {}
     return {
         "ready": True,
+        "authorized": True,
         "raw_ready": charls_wave6_raw_exists(),
         "docs_ready": charls_wave6_docs_ready(),
         "rows": int(len(df)),
@@ -1696,11 +1729,51 @@ def charls_wave6_summary() -> dict:
         "positive_rate": float(df["depression"].mean()),
         "mean_age": float(df["age"].mean()),
         "mean_comorbidity": float(df["comorbidity_count"].mean()),
-        "source_years": [2021, 2022, 2023],
+        "source_years": (
+            sorted(int(value) for value in df["source_year"].dropna().unique())
+            if "source_year" in df.columns
+            else [2021, 2022, 2023]
+        ),
         "chronic_prevalence": {
             column: float(df[column].mean())
             for column in chronic_cols
         },
+        "comorbidity_known_rate": float(
+            df["comorbidity_known_count"].eq(len(W6_CHRONIC_SOURCES)).mean()
+        ) if "comorbidity_known_count" in df.columns else None,
+        "onset_coverage": {
+            column: value.get("coverage")
+            for column, value in (
+                audit.get("onset_year_coverage_among_diagnosed") or {}
+            ).items()
+        },
+        "audit": audit,
+        "increment_report": read_json_file(CHARLS_WAVE6_INCREMENT_SUMMARY),
+        "onset_summary": (
+            load_csv(CHARLS_WAVE6_ONSET_SUMMARY).to_dict(orient="records")
+            if CHARLS_WAVE6_ONSET_SUMMARY.exists()
+            else None
+        ),
+        "onset_comparisons": (
+            load_csv(CHARLS_WAVE6_ONSET_COMPARISONS).to_dict(orient="records")
+            if CHARLS_WAVE6_ONSET_COMPARISONS.exists()
+            else None
+        ),
+        "onset_audit": read_json_file(CHARLS_WAVE6_ONSET_AUDIT),
+        "trajectory_temporal_summary": (
+            load_csv(CHARLS_WAVE6_TRAJECTORY_TEMPORAL_SUMMARY).to_dict(
+                orient="records"
+            )
+            if CHARLS_WAVE6_TRAJECTORY_TEMPORAL_SUMMARY.exists()
+            else None
+        ),
+        "trajectory_temporal_comparisons": (
+            load_csv(CHARLS_WAVE6_TRAJECTORY_TEMPORAL_COMPARISONS).to_dict(
+                orient="records"
+            )
+            if CHARLS_WAVE6_TRAJECTORY_TEMPORAL_COMPARISONS.exists()
+            else None
+        ),
     }
 
 

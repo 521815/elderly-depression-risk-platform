@@ -51,7 +51,7 @@ streamlit run webapp/app.py
 - `POST /api/charls/build`：构建 CHARLS 标准表
 - `GET /api/charls/wave5/summary`：CHARLS 2020 第五轮状态与统计
 - `POST /api/charls/wave5/build`：从本地官方 2020 清洗文件构建第五轮标准表
-- `GET /api/charls/wave6/summary`：CHARLS 第六轮文档、原始数据与标准表状态
+- `GET /api/charls/wave6/summary`：CHARLS 第六轮授权状态、标准表质量、首次诊断时间覆盖率、Wave 6 训练增量和时间外轨迹验证
 - `POST /api/charls/wave6/build`：从 2021-2023 官方 Stata 模块构建第六轮标准表，并可选合并旧波次
 - `POST /api/charls/train`：训练表格基线，body 为 `{"resample_method": "smote"}`
 - `POST /api/charls/train_temporal`：时间外验证，前波次训练、后波次验证，body 为 `{"resample_method": "smote_tomek"}`

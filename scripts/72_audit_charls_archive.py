@@ -37,20 +37,38 @@ def main() -> None:
         "--output",
         default="output/charls_archive_audit.json",
     )
+    parser.add_argument(
+        "--wave6-authorized",
+        action="store_true",
+        help="Mark Wave 6 as formally authorized after approval confirmation.",
+    )
+    parser.add_argument(
+        "--wave6-used",
+        action="store_true",
+        help="Mark Wave 6 files as used in the local analysis.",
+    )
     args = parser.parse_args()
     archive = Path(args.archive)
     if not archive.exists():
         raise SystemExit(f"archive not found: {archive}")
 
+    authorization_key = (
+        "wave6_authorized"
+        if args.wave6_authorized
+        else "wave6_pending_authorization"
+    )
     groups: dict[str, list[dict]] = {
         "wave1_5_existing_authorized": [],
-        "wave6_pending_authorization": [],
+        authorization_key: [],
         "documentation_or_other": [],
     }
     with zipfile.ZipFile(archive) as bundle:
         bad = bundle.testzip()
         for info in bundle.infolist():
-            groups[classify(info.filename)].append(
+            group = classify(info.filename)
+            if group == "wave6_pending_authorization":
+                group = authorization_key
+            groups[group].append(
                 {
                     "name": info.filename,
                     "size": int(info.file_size),
@@ -62,8 +80,10 @@ def main() -> None:
         "archive": str(archive.resolve()),
         "sha256": sha256(archive),
         "zip_integrity": "ok" if bad is None else f"bad_member:{bad}",
-        "wave6_used": False,
-        "wave6_status": "pending_authorization",
+        "wave6_used": bool(args.wave6_used),
+        "wave6_status": (
+            "authorized" if args.wave6_authorized else "pending_authorization"
+        ),
         "groups": {
             name: {
                 "count": len(items),
@@ -73,9 +93,14 @@ def main() -> None:
             for name, items in groups.items()
         },
         "policy": (
-            "Wave 1-5 may be audited as already authorized project data; "
-            "Wave 6 is quarantined and must not enter training, validation, "
-            "frontend status, reports, or exported datasets before approval."
+            "Wave 1-5 are authorized project data. Wave 6 is authorized for "
+            "controlled local academic analysis after approval."
+            if args.wave6_authorized
+            else (
+                "Wave 1-5 may be audited as already authorized project data; "
+                "Wave 6 is quarantined and must not enter training, validation, "
+                "frontend status, reports, or exported datasets before approval."
+            )
         ),
     }
     output = Path(args.output)
@@ -89,7 +114,7 @@ def main() -> None:
             {
                 "sha256": report["sha256"],
                 "zip_integrity": report["zip_integrity"],
-                "wave6_used": False,
+                "wave6_used": bool(args.wave6_used),
                 "group_counts": {
                     name: value["count"]
                     for name, value in report["groups"].items()

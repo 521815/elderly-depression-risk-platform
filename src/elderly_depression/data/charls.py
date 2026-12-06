@@ -72,6 +72,11 @@ W6_CHRONIC_SOURCES = {
     "chronic_asthmae": "da011_16_",
 }
 
+W6_CHRONIC_PRIOR_SOURCES = {
+    output_column: source_column.replace("da011_", "da012_")
+    for output_column, source_column in W6_CHRONIC_SOURCES.items()
+}
+
 W6_CESD_ITEMS = {
     "dc051": False,
     "dc052": False,
@@ -456,6 +461,8 @@ def build_wave5_standardized(
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     frame.to_csv(output_path, index=False, encoding="utf-8-sig")
+    if "wave6" in output_path.name:
+        output_path.chmod(0o600)
     return frame
 
 
@@ -499,6 +506,19 @@ def standardize_wave6_survey(
         *W6_ADL_ITEMS,
         *W6_IADL_ITEMS,
         *W6_CHRONIC_SOURCES.values(),
+        *W6_CHRONIC_PRIOR_SOURCES.values(),
+        *(
+            f"da016_{disease}_"
+            for disease in range(1, len(W6_CHRONIC_SOURCES) + 1)
+        ),
+        *(
+            f"da016_1_{disease}_"
+            for disease in range(1, len(W6_CHRONIC_SOURCES) + 1)
+        ),
+        *(
+            f"da016_2_{disease}_"
+            for disease in range(1, len(W6_CHRONIC_SOURCES) + 1)
+        ),
     ]
     health = _read_stata_columns(health_path, health_columns)
     recall_columns = [f"dc039_s{index}" for index in range(1, 11)]
@@ -554,11 +574,83 @@ def standardize_wave6_survey(
         values = pd.to_numeric(frame[column], errors="coerce")
         frame[column] = values.map({1: 1, 2: 0})
 
+    def numeric_or_nan(column: str) -> pd.Series:
+        if column not in frame:
+            return pd.Series(np.nan, index=frame.index, dtype=float)
+        return pd.to_numeric(frame[column], errors="coerce")
+
+    chronic_raw_columns: list[str] = []
     for output_column, source_column in W6_CHRONIC_SOURCES.items():
-        values = pd.to_numeric(frame[source_column], errors="coerce")
-        frame[output_column] = values.map({1: 1, 2: 0})
-        frame = frame.drop(columns=[source_column])
+        prior_column = W6_CHRONIC_PRIOR_SOURCES[output_column]
+        suffix = source_column.removeprefix("da011_").removesuffix("_")
+        onset_type_column = f"da016_{suffix}_"
+        onset_year_column = f"da016_1_{suffix}_"
+        onset_age_column = f"da016_2_{suffix}_"
+
+        current = numeric_or_nan(source_column)
+        prior = numeric_or_nan(prior_column)
+        frame[output_column] = np.select(
+            [
+                current.eq(1) | prior.isin([1, 2, 3]),
+                current.eq(2) | prior.eq(99),
+            ],
+            [1.0, 0.0],
+            default=np.nan,
+        )
+
+        onset_type = numeric_or_nan(onset_type_column)
+        onset_year = numeric_or_nan(onset_year_column)
+        onset_age = numeric_or_nan(onset_age_column)
+        valid_year = onset_year.between(1900, survey_year)
+        valid_age = onset_age.between(0, 110) & onset_age.le(
+            frame["age"] + 1
+        )
+        type_accepts_year = onset_type.ne(2)
+        type_accepts_age = onset_type.ne(1)
+        valid_year &= type_accepts_year
+        valid_age &= type_accepts_age
+        derived_year = np.where(
+            valid_year,
+            onset_year,
+            np.where(valid_age, survey_year - onset_age, np.nan),
+        )
+        derived_age = np.where(
+            valid_age,
+            onset_age,
+            np.where(
+                valid_year,
+                frame["age"] - (survey_year - onset_year),
+                np.nan,
+            ),
+        )
+        valid_derived_age = pd.Series(
+            derived_age,
+            index=frame.index,
+        ).between(0, 110)
+        frame[f"{output_column}_onset_year"] = pd.Series(
+            derived_year,
+            index=frame.index,
+        ).where(valid_year | valid_age)
+        frame[f"{output_column}_onset_age"] = pd.Series(
+            derived_age,
+            index=frame.index,
+        ).where(valid_age | (valid_year & valid_derived_age))
+        chronic_raw_columns.extend(
+            column
+            for column in [
+                source_column,
+                prior_column,
+                onset_type_column,
+                onset_year_column,
+                onset_age_column,
+            ]
+            if column in frame
+        )
+    frame = frame.drop(columns=chronic_raw_columns)
     chronic_columns = list(W6_CHRONIC_SOURCES)
+    frame["comorbidity_known_count"] = frame[chronic_columns].notna().sum(
+        axis=1
+    )
     frame["comorbidity_count"] = frame[chronic_columns].eq(1).sum(
         axis=1,
         min_count=1,
@@ -628,10 +720,33 @@ def build_wave6_standardized(
     if not frames:
         raise FileNotFoundError(f"{root} 下未找到可读取的 Wave 6 年度数据包")
     frame = pd.concat(frames, ignore_index=True)
+    chronic_columns = [
+        *W6_CHRONIC_SOURCES,
+        "comorbidity_known_count",
+        "comorbidity_count",
+    ]
+    onset_columns = [
+        column
+        for column in frame.columns
+        if column.endswith(("_onset_year", "_onset_age"))
+    ]
+    aggregated_chronic = frame.groupby("id", as_index=False).agg(
+        {
+            **{column: "max" for column in chronic_columns},
+            **{column: "first" for column in onset_columns},
+        }
+    )
     feature_columns = [
         column
         for column in frame.columns
-        if column not in {"id", "source_year", "wave"}
+        if column not in {
+            "id",
+            "source_year",
+            "wave",
+            "comorbidity_known_count",
+            "comorbidity_count",
+            *onset_columns,
+        }
     ]
     frame["_completeness"] = frame[feature_columns].notna().sum(axis=1)
     frame["_valid_cesd"] = frame["cesd_score"].notna().astype(int)
@@ -639,10 +754,17 @@ def build_wave6_standardized(
         ["id", "_valid_cesd", "source_year", "_completeness"]
     ).drop_duplicates("id", keep="last")
     frame = frame.drop(columns=["_completeness", "_valid_cesd"])
+    frame = frame.drop(
+        columns=[
+            column
+            for column in [*chronic_columns, *onset_columns]
+            if column in frame.columns
+        ]
+    ).merge(aggregated_chronic, on="id", how="left")
     frame = frame[
         frame["age"].ge(min_age) & frame["cesd_score"].notna()
     ].copy()
-    frame = frame.sort_values(["id"]).drop(columns=["source_year"]).reset_index(drop=True)
+    frame = frame.sort_values(["id"]).reset_index(drop=True)
 
     if output_path is None:
         output_path = DATA_DIR / "charls_wave6_standardized.csv"
@@ -668,6 +790,8 @@ def merge_standardized_waves(
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
     combined.to_csv(output, index=False, encoding="utf-8-sig")
+    if "wave6" in output.name:
+        output.chmod(0o600)
     return combined
 
 

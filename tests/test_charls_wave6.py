@@ -47,7 +47,11 @@ class CharlsWave6Tests(unittest.TestCase):
                     "db020": [1, 1, 1],
                     "db022": [1, 1, 1],
                     "db052": [1, 3, 1],
-                    "da011_1_": [1, 2, 2],
+                    "da011_1_": [1, float("nan"), 2],
+                    "da012_1_": [99, 3, 99],
+                    "da016_1_": [1, 1, 1],
+                    "da016_1_1_": [2010, 2015, 2021],
+                    "da016_2_1_": [-1, -1, -1],
                     "da011_2_": [2, 2, 2],
                     "da011_3_": [2, 2, 2],
                     "da011_4_": [2, 2, 2],
@@ -119,11 +123,19 @@ class CharlsWave6Tests(unittest.TestCase):
             self.assertEqual(len(frame), 2)
             self.assertTrue(output.exists())
             self.assertEqual(set(frame["wave"]), {6})
+            self.assertEqual(set(frame["source_year"]), {2021})
             self.assertEqual(frame.loc[frame["id"] == "person-a", "cesd_score"].iloc[0], 0)
             self.assertEqual(frame.loc[frame["id"] == "person-b", "cesd_score"].iloc[0], 30)
             self.assertEqual(frame.loc[frame["id"] == "person-b", "depression"].iloc[0], 1)
             person_a = frame[frame["id"] == "person-a"].iloc[0]
             self.assertEqual(person_a["comorbidity_count"], 2)
+            self.assertEqual(person_a["chronic_hibpe_onset_year"], 2010)
+            self.assertEqual(person_a["chronic_hibpe_onset_age"], 55)
+            person_b = frame[frame["id"] == "person-b"].iloc[0]
+            self.assertEqual(person_b["chronic_hibpe"], 1)
+            self.assertEqual(person_b["chronic_hibpe_onset_year"], 2015)
+            self.assertEqual(person_b["chronic_hibpe_onset_age"], 66)
+            self.assertEqual(person_b["comorbidity_count"], 2)
             self.assertEqual(person_a["adl_score"], 0)
             self.assertEqual(person_a["iadl_score"], 0)
             self.assertEqual(person_a["immediate_recall"], 2)
