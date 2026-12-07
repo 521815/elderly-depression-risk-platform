@@ -429,15 +429,20 @@ def inject_css() -> None:
         .st-key-assessment_readiness_panel .stButton > button:hover::after {
             left: 118%;
         }
-        [class*="st-key-scale_item_"] [role="radiogroup"] label {
+        [class*="st-key-scale_item_"] {
             transition:
-                transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                box-shadow 180ms ease,
-                background 180ms ease;
+                transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                border-color 190ms ease,
+                box-shadow 220ms ease;
         }
-        [class*="st-key-scale_item_"] [role="radiogroup"] label:hover {
-            transform: translateY(-1px) scale(1.012);
-            box-shadow: 0 6px 16px rgba(20, 52, 58, 0.08);
+        [class*="st-key-scale_item_"]:has(input:checked) {
+            border-color: rgba(88, 139, 130, 0.62);
+            background: rgba(255, 255, 255, 0.94);
+            box-shadow: 0 9px 22px rgba(21, 55, 62, 0.10);
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] {
+            border-color: #dde5e2;
+            background: #f3f6f4;
         }
         [class*="st-key-scale_item_"] [role="radiogroup"] label {
             position: relative;
@@ -445,64 +450,60 @@ def inject_css() -> None:
             overflow: hidden;
             cursor: pointer;
             border: 1px solid transparent;
+            background: transparent;
             transition:
-                transform 190ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
                 color 170ms ease,
                 background 170ms ease,
                 border-color 170ms ease,
-                box-shadow 190ms ease;
+                box-shadow 200ms ease;
         }
         [class*="st-key-scale_item_"] [role="radiogroup"] label::before {
             content: "";
             position: absolute;
-            left: 50%;
-            bottom: 0;
-            width: 0;
-            height: 3px;
-            border-radius: 999px 999px 0 0;
-            background: #c79a58;
-            transform: translateX(-50%);
-            transition:
-                width 190ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                opacity 170ms ease;
+            inset: 0;
+            border-radius: inherit;
+            background:
+                radial-gradient(circle at 18% 18%, rgba(255,255,255,0.22), transparent 46%),
+                linear-gradient(135deg, #0c6b62 0%, #173f4d 100%);
             opacity: 0;
+            transition: opacity 180ms ease;
+            pointer-events: none;
         }
         [class*="st-key-scale_item_"] [role="radiogroup"] label:hover {
-            z-index: 3;
+            z-index: 4;
             color: var(--navy) !important;
-            background: #f4f7f4 !important;
-            border-color: rgba(199, 154, 88, 0.56) !important;
-            transform: translateY(-2px) scale(1.06) !important;
+            background: #ffffff !important;
+            border-color: rgba(148, 177, 170, 0.70) !important;
+            transform: translateY(-2px) scale(1.045) !important;
             box-shadow:
-                0 8px 18px rgba(22, 54, 66, 0.13),
-                inset 0 1px 0 rgba(255, 255, 255, 0.90) !important;
-        }
-        [class*="st-key-scale_item_"] [role="radiogroup"] label:hover::before {
-            width: calc(100% - 12px);
-            opacity: 1;
+                0 8px 18px rgba(23, 51, 71, 0.13),
+                inset 0 1px 0 rgba(255,255,255,0.95) !important;
         }
         [class*="st-key-scale_item_"] [role="radiogroup"] label:has(input:checked) {
             color: #ffffff !important;
-            background: linear-gradient(135deg, #173347 0%, #214c59 100%) !important;
-            border-color: rgba(199, 154, 88, 0.52) !important;
-            transform: translateY(-1px);
+            border-color: rgba(255, 255, 255, 0.82) !important;
+            transform: translateY(-1px) scale(1.01);
             box-shadow:
-                inset 0 -3px 0 #c79a58,
-                0 7px 16px rgba(18, 45, 57, 0.18) !important;
+                inset 0 0 0 1px rgba(255, 255, 255, 0.44),
+                0 8px 18px rgba(18, 57, 63, 0.24) !important;
             animation: scale-option-select 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
         }
         [class*="st-key-scale_item_"] [role="radiogroup"] label:has(input:checked)::before {
-            width: calc(100% - 8px);
             opacity: 1;
         }
         [class*="st-key-scale_item_"] [role="radiogroup"] label:has(input:checked):hover {
-            transform: translateY(-2px) scale(1.045);
+            transform: translateY(-2px) scale(1.045) !important;
             box-shadow:
-                inset 0 -3px 0 #d1a45d,
-                0 10px 22px rgba(18, 45, 57, 0.24) !important;
+                inset 0 0 0 1px rgba(255, 255, 255, 0.52),
+                0 11px 22px rgba(18, 57, 63, 0.30) !important;
         }
         [class*="st-key-scale_item_"] [role="radiogroup"] label:hover p,
-        [class*="st-key-scale_item_"] [role="radiogroup"] label:hover div {
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:hover div,
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:has(input:checked) p,
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:has(input:checked) div {
+            position: relative;
+            z-index: 1;
             color: inherit !important;
         }
         @keyframes assessment-breathe {
