@@ -439,6 +439,72 @@ def inject_css() -> None:
             transform: translateY(-1px) scale(1.012);
             box-shadow: 0 6px 16px rgba(20, 52, 58, 0.08);
         }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label {
+            position: relative;
+            z-index: 1;
+            overflow: hidden;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition:
+                transform 190ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                color 170ms ease,
+                background 170ms ease,
+                border-color 170ms ease,
+                box-shadow 190ms ease;
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label::before {
+            content: "";
+            position: absolute;
+            left: 50%;
+            bottom: 0;
+            width: 0;
+            height: 3px;
+            border-radius: 999px 999px 0 0;
+            background: #c79a58;
+            transform: translateX(-50%);
+            transition:
+                width 190ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                opacity 170ms ease;
+            opacity: 0;
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:hover {
+            z-index: 3;
+            color: var(--navy) !important;
+            background: #f4f7f4 !important;
+            border-color: rgba(199, 154, 88, 0.56) !important;
+            transform: translateY(-2px) scale(1.06) !important;
+            box-shadow:
+                0 8px 18px rgba(22, 54, 66, 0.13),
+                inset 0 1px 0 rgba(255, 255, 255, 0.90) !important;
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:hover::before {
+            width: calc(100% - 12px);
+            opacity: 1;
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:has(input:checked) {
+            color: #ffffff !important;
+            background: linear-gradient(135deg, #173347 0%, #214c59 100%) !important;
+            border-color: rgba(199, 154, 88, 0.52) !important;
+            transform: translateY(-1px);
+            box-shadow:
+                inset 0 -3px 0 #c79a58,
+                0 7px 16px rgba(18, 45, 57, 0.18) !important;
+            animation: scale-option-select 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:has(input:checked)::before {
+            width: calc(100% - 8px);
+            opacity: 1;
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:has(input:checked):hover {
+            transform: translateY(-2px) scale(1.045);
+            box-shadow:
+                inset 0 -3px 0 #d1a45d,
+                0 10px 22px rgba(18, 45, 57, 0.24) !important;
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:hover p,
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:hover div {
+            color: inherit !important;
+        }
         @keyframes assessment-breathe {
             0%, 100% { box-shadow: 0 9px 22px rgba(14, 83, 77, 0.20); }
             50% { box-shadow: 0 12px 30px rgba(14, 83, 77, 0.32); }
@@ -450,6 +516,11 @@ def inject_css() -> None:
         @keyframes assessment-sheen {
             0%, 68% { transform: translateX(-130%); }
             82%, 100% { transform: translateX(130%); }
+        }
+        @keyframes scale-option-select {
+            0% { transform: translateY(0) scale(0.96); }
+            58% { transform: translateY(-2px) scale(1.07); }
+            100% { transform: translateY(-1px) scale(1); }
         }
         @media (max-width: 760px) {
             .assessment-floating-toolbar {
@@ -492,6 +563,9 @@ def inject_css() -> None:
             }
             .assessment-tool:hover {
                 transform: none;
+            }
+            [class*="st-key-scale_item_"] [role="radiogroup"] label:has(input:checked) {
+                animation: none !important;
             }
         }
         .panel-kicker {
