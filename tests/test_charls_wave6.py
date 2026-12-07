@@ -138,6 +138,9 @@ class CharlsWave6Tests(unittest.TestCase):
             self.assertEqual(person_b["comorbidity_count"], 2)
             self.assertEqual(person_a["adl_score"], 0)
             self.assertEqual(person_a["iadl_score"], 0)
+            self.assertTrue(pd.isna(person_a["mobility_score"]))
+            self.assertEqual(person_a["indoor_walking_difficulty"], 0)
+            self.assertEqual(person_b["indoor_walking_difficulty"], 2)
             self.assertEqual(person_a["immediate_recall"], 2)
             self.assertEqual(person_a["serial7"], 5)
 

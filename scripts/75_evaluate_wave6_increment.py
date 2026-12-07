@@ -46,7 +46,7 @@ METRICS = ("auc", "pr_auc", "f1", "brier")
 def _models() -> dict:
     return {
         "logistic": make_pipeline(
-            SimpleImputer(strategy="median"),
+            SimpleImputer(strategy="median", keep_empty_features=True),
             StandardScaler(),
             LogisticRegression(
                 max_iter=2500,
@@ -55,7 +55,7 @@ def _models() -> dict:
             ),
         ),
         "random_forest": make_pipeline(
-            SimpleImputer(strategy="median"),
+            SimpleImputer(strategy="median", keep_empty_features=True),
             RandomForestClassifier(
                 n_estimators=180,
                 min_samples_leaf=4,
@@ -123,11 +123,18 @@ def main() -> None:
     wave6 = data[data["wave"] == 6].dropna(subset=["depression"]).copy()
     if wave6.empty:
         raise SystemExit("Combined table does not contain Wave 6")
+    if "indoor_walking_difficulty" in wave6.columns:
+        base["indoor_walking_difficulty"] = np.nan
     feature_columns = [
         column
         for column in base.columns
         if column not in EXCLUDE and base[column].notna().any()
     ]
+    if (
+        "indoor_walking_difficulty" in wave6.columns
+        and "indoor_walking_difficulty" not in feature_columns
+    ):
+        feature_columns.append("indoor_walking_difficulty")
     y = wave6["depression"].astype(int).to_numpy()
     groups = wave6["id"].astype(str).to_numpy()
     splitter = StratifiedGroupKFold(

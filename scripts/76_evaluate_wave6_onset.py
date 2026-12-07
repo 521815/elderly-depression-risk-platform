@@ -58,10 +58,17 @@ def main() -> None:
         raise SystemExit("Wave 6 onset evaluation requires one row per subject")
     data = append_comorbidity_onset_features(data)
 
+    health_features = [
+        column
+        for column in CHARLS_HEALTH_FEATURES
+        if column != "mobility_score"
+    ]
+    if "indoor_walking_difficulty" in data.columns:
+        health_features.append("indoor_walking_difficulty")
     theory_core = (
         _available(data, CHARLS_DEMOGRAPHIC_FEATURES)
         + _available(data, CHARLS_SOCIOECONOMIC_FEATURES)
-        + _available(data, CHARLS_HEALTH_FEATURES)
+        + _available(data, health_features)
         + _available(data, CHARLS_LIFESTYLE_FEATURES)
     )
     base = (

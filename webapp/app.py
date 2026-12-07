@@ -6867,7 +6867,9 @@ def render_charls() -> None:
                     hide_index=True,
                 )
                 st.caption(
-                    "最大漂移来自 mobility_score、轨迹观察年限、认知测验和慢病负担。"
+                    "最大漂移来自轨迹观察年限、近期新诊断、认知测验和慢病负担。"
+                    "Wave 1–5 的综合活动受限分数在 Wave 6 没有同口径字段，"
+                    "因此 Wave 6 仅保留室内行走困难，原 mobility_score 留空。"
                     "方向为描述性，不能单独解释为队列真实恶化或模型失效。"
                 )
         wave6_df = load_charls_wave6_cached()

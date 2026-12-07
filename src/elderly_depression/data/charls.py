@@ -659,7 +659,10 @@ def standardize_wave6_survey(
     frame["adl_score"] = _count_difficulty_columns(frame, W6_ADL_ITEMS)
     frame["iadl_score"] = _count_difficulty_columns(frame, W6_IADL_ITEMS)
     mobility = pd.to_numeric(frame.get("db052"), errors="coerce")
-    frame["mobility_score"] = mobility.map({1: 0, 2: 1, 3: 2, 4: 3})
+    frame["indoor_walking_difficulty"] = mobility.map(
+        {1: 0, 2: 1, 3: 2, 4: 3}
+    )
+    frame["mobility_score"] = np.nan
     frame = frame.drop(columns=[column for column in ["db052", *W6_ADL_ITEMS, *W6_IADL_ITEMS] if column in frame])
 
     current_smoker = pd.to_numeric(frame["da101"], errors="coerce")

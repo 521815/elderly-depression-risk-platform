@@ -62,7 +62,7 @@ def _prepare_X(frame: pd.DataFrame, features: list[str]) -> pd.DataFrame:
 def _new_model(family: str):
     if family == "logistic":
         return make_pipeline(
-            SimpleImputer(strategy="median"),
+            SimpleImputer(strategy="median", keep_empty_features=True),
             StandardScaler(),
             LogisticRegression(
                 max_iter=2500,
@@ -71,7 +71,7 @@ def _new_model(family: str):
             ),
         )
     return make_pipeline(
-        SimpleImputer(strategy="median"),
+        SimpleImputer(strategy="median", keep_empty_features=True),
         RandomForestClassifier(
             n_estimators=200,
             min_samples_leaf=4,
@@ -204,11 +204,18 @@ def main() -> None:
     wave6 = data[data["wave"] == 6].dropna(subset=["depression"]).copy()
     if wave6.empty:
         raise SystemExit("Combined table does not contain Wave 6")
+    if "indoor_walking_difficulty" in wave6.columns:
+        base["indoor_walking_difficulty"] = np.nan
     features = [
         column
         for column in base.columns
         if column not in EXCLUDE and base[column].notna().any()
     ]
+    if (
+        "indoor_walking_difficulty" in wave6.columns
+        and "indoor_walking_difficulty" not in features
+    ):
+        features.append("indoor_walking_difficulty")
     splitter = StratifiedGroupKFold(
         n_splits=max(2, args.folds),
         shuffle=True,

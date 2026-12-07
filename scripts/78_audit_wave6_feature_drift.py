@@ -57,7 +57,11 @@ def main() -> None:
         + _available(data, CHARLS_COGNITIVE_FEATURES)
         + _available(data, COMORBIDITY_TRAJECTORY_FEATURES)
     )
-    features = list(dict.fromkeys(features))
+    features = [
+        feature
+        for feature in dict.fromkeys(features)
+        if feature != "mobility_score"
+    ]
 
     base = data[data["wave"] < 6].copy()
     wave6 = data[data["wave"] == 6].copy()
