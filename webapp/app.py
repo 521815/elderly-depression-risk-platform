@@ -21,6 +21,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "webapp"))
 
 import backend
+from elderly_depression.scales import (
+    score_cesd10,
+    score_gds15,
+    score_hamd24,
+    score_phq9,
+    severity_level,
+)
 
 st.set_page_config(
     page_title="抑郁风险筛查工作台",
@@ -3730,6 +3737,10 @@ def init_state() -> None:
         st.session_state.conversation_mode = "interview"
     if "conversation_mode_selector" not in st.session_state:
         st.session_state.conversation_mode_selector = st.session_state.conversation_mode
+    if "assessment_stage" not in st.session_state:
+        st.session_state.assessment_stage = "setup"
+    if "assessment_prefill" not in st.session_state:
+        st.session_state.assessment_prefill = None
     if "companion_messages" not in st.session_state:
         st.session_state.companion_messages = [{"role": "assistant", "text": COMPANION_GREETING}]
     if "companion_session_id" not in st.session_state:
@@ -5621,7 +5632,107 @@ def render_companion_chat(api_key: str) -> None:
             st.caption(safety_status)
 
 
+SCALE_ITEM_TOPICS = {
+    "cesd10": [
+        "mood", "cognition", "mood", "somatic", "interest", "mood",
+        "sleep", "interest", "social", "negative_cognition",
+    ],
+    "phq9": [
+        "interest", "mood", "sleep", "somatic", "somatic", "negative_cognition",
+        "cognition", "somatic", "negative_cognition",
+    ],
+    "gds15": [
+        "mood", "interest", "mood", "interest", "negative_cognition", "sleep",
+        "mood", "negative_cognition", "social", "cognition",
+        "negative_cognition", "negative_cognition", "somatic",
+        "negative_cognition", "social",
+    ],
+    "hamd24": [
+        "mood", "negative_cognition", "negative_cognition", "sleep", "sleep",
+        "sleep", "interest", "somatic", "somatic", "mood", "somatic",
+        "somatic", "somatic", "somatic", "somatic", "somatic", "cognition",
+        "mood", "mood", "negative_cognition", "cognition", "interest",
+        "negative_cognition", "negative_cognition",
+    ],
+}
+
+ASSESSMENT_TOPIC_LABELS = {
+    "mood": "情绪低落",
+    "interest": "兴趣与愉悦感",
+    "sleep": "睡眠",
+    "somatic": "身体不适与精力",
+    "cognition": "注意力和记忆",
+    "social": "社交联系",
+    "negative_cognition": "无望、自责或安全感受",
+}
+
+
+def calculate_scale_result(scale_key: str, answers: list[int | None]) -> dict:
+    scorers = {
+        "cesd10": score_cesd10,
+        "phq9": score_phq9,
+        "gds15": score_gds15,
+        "hamd24": score_hamd24,
+    }
+    score = scorers[scale_key](answers)
+    return {
+        "scale_score": score,
+        "scale_level": severity_level(score, scale_key),
+    }
+
+
+def derive_scale_focus(scale_key: str, answers: list[int | None]) -> dict:
+    values = [float(answer or 0) for answer in answers]
+    if scale_key == "cesd10":
+        values = [
+            3.0 - value if index in {4, 7} else value
+            for index, value in enumerate(values)
+        ]
+    elif scale_key == "gds15":
+        positive_yes = {1, 2, 3, 5, 7, 8, 9, 11, 13, 14}
+        values = [
+            value if index in positive_yes else 1.0 - value
+            for index, value in enumerate(values)
+        ]
+    topic_scores: dict[str, float] = {}
+    for index, value in enumerate(values):
+        topic = SCALE_ITEM_TOPICS[scale_key][index]
+        topic_scores[topic] = topic_scores.get(topic, 0.0) + value
+    focus_topic = max(topic_scores, key=topic_scores.get)
+    return {
+        "focus_topic": focus_topic,
+        "focus_label": ASSESSMENT_TOPIC_LABELS[focus_topic],
+        "focus_item": SCALE_ITEMS[scale_key][
+            max(range(len(values)), key=lambda index: values[index])
+        ],
+    }
+
+
+def assessment_context_greeting(prefill: dict) -> str:
+    level = prefill.get("scale_level")
+    focus_label = prefill.get("focus_label") or "近期感受"
+    profile_context = (
+        f"{int(prefill.get('age', 60))} 岁、"
+        f"共病 {int(prefill.get('comorbidity_count', 0))} 项"
+    )
+    if level in {"normal"}:
+        lead = "前面的量表和基本情况我已经看过了，结果总体平稳。"
+    elif level in {"depression_risk", "moderate", "moderately_severe", "severe"}:
+        lead = (
+            "前面的量表和基本情况我已经看过了，"
+            f"其中{focus_label}这一方面比较值得继续了解。"
+        )
+    else:
+        lead = "前面的量表和基本情况我已经看过了。"
+    return (
+        f"{lead}结合您填写的{profile_context}和量表结果，"
+        "接下来不用重复做题，我想再了解几个具体生活场景。"
+        "先说最近让您最在意的一件事，可以吗？"
+    )
+
+
 def render_assessment(api_key: str) -> None:
+    assessment_stage = st.session_state.get("assessment_stage", "setup")
     st.markdown(
         """
         <section class="assessment-hero">
@@ -5652,6 +5763,28 @@ def render_assessment(api_key: str) -> None:
         """,
         unsafe_allow_html=True,
     )
+    if assessment_stage == "dialogue":
+        st.markdown(
+            """
+            <style>
+            .st-key-assessment_setup_panel,
+            .st-key-assessment_user_panel {
+                display: none !important;
+            }
+            div[data-testid="stHorizontalBlock"]:has(.st-key-interview_chat_panel)
+              > div[data-testid="stColumn"]:first-child {
+                display: none !important;
+            }
+            div[data-testid="stHorizontalBlock"]:has(.st-key-interview_chat_panel)
+              > div[data-testid="stColumn"]:last-child {
+                flex: 1 1 100% !important;
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
 
     with st.container(key="assessment_setup_panel", border=True):
         st.markdown(
@@ -5677,7 +5810,10 @@ def render_assessment(api_key: str) -> None:
                 "允许第三方模型增强",
                 value=st.session_state.get("cloud_consent", False),
                 key="cloud_consent_toggle",
-                help="默认关闭。开启后仍不会发送姓名、住址、电话、证件号或邮箱。",
+                help=(
+                    "默认关闭。开启后，年龄、性别、共病和量表分数可作为对话上下文；"
+                    "姓名、住址、电话、证件号和邮箱仍会脱敏。"
+                ),
             )
             st.session_state.cloud_consent = cloud_consent
             st.caption(
@@ -5977,7 +6113,139 @@ def render_assessment(api_key: str) -> None:
             else:
                 expr_risk = st.slider("表情风险（人工/视频摘要）", 0.0, 1.0, 0.5, 0.05)
 
+    if assessment_stage == "dialogue":
+        prefill = st.session_state.get("assessment_prefill") or {}
+        if not prefill:
+            st.session_state.assessment_stage = "setup"
+            st.rerun()
+        active_user = user_by_id.get(prefill.get("active_user_id"))
+        age = int(prefill["age"])
+        gender = str(prefill["gender"])
+        married = bool(prefill["married"])
+        comorbidity_count = int(prefill["comorbidity_count"])
+        sleep_quality = int(prefill["sleep_quality"])
+        self_health = int(prefill["self_rated_health"])
+        scale_key = str(prefill["scale_name"])
+        answers = list(prefill["answers"])
+        item_n = int(prefill["item_n"])
+        answered_count = item_n
+        scale_complete = True
+        expr_risk = float(prefill.get("expression_risk", 0.5))
+
     with right:
+        if assessment_stage == "setup":
+            scale_result = calculate_scale_result(scale_key, answers)
+            focus = derive_scale_focus(scale_key, answers)
+            st.markdown(
+                """
+                <div class="panel-kicker">Stage 01 · 资料准备</div>
+                <div class="panel-title">确认后进入对话</div>
+                <div class="panel-copy">
+                    基本信息和量表只填写一次。进入对话后，Agent 会据此选择重点，
+                    不会重复询问已经填过的内容。
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            summary_cols = st.columns(2)
+            summary_cols[0].metric(
+                "量表完成度",
+                f"{answered_count}/{item_n}",
+            )
+            summary_cols[1].metric(
+                f"{SCALE_SELECT_LABELS[scale_key].split('｜')[0]} 得分",
+                (
+                    f"{scale_result['scale_score']:.0f}"
+                    if scale_result["scale_score"] is not None
+                    else "-"
+                ),
+                help="量表得分会在进入对话后作为访谈背景，不替代对话综合判断。",
+            )
+            if scale_result.get("scale_level"):
+                st.caption(
+                    "量表等级："
+                    + SCALE_LEVEL_LABELS.get(
+                        scale_result["scale_level"],
+                        scale_result["scale_level"],
+                    )
+                    + f" · 当前重点：{focus['focus_label']}"
+                )
+            if active_user:
+                st.caption(
+                    f"筛查对象：{active_user.get('name', '未命名')} · "
+                    f"{age} 岁 · "
+                    f"{'女' if gender == 'female' else '男'} · "
+                    f"共病 {comorbidity_count} 项"
+                )
+            else:
+                st.warning("请先选择已有用户，或创建一个新用户后再开始对话。")
+            if not scale_complete:
+                st.info(f"还需要完成 {item_n - answered_count} 道量表题。")
+            ready = bool(active_user) and scale_complete
+            if st.button(
+                "完成填写，进入对话",
+                type="primary",
+                width="stretch",
+                disabled=not ready,
+                key="start_assessment_dialogue",
+            ):
+                prefill = {
+                    "active_user_id": active_user["id"],
+                    "age": age,
+                    "gender": gender,
+                    "married": married,
+                    "comorbidity_count": comorbidity_count,
+                    "sleep_quality": sleep_quality,
+                    "self_rated_health": self_health,
+                    "scale_name": scale_key,
+                    "answers": answers,
+                    "item_n": item_n,
+                    "scale_score": scale_result["scale_score"],
+                    "scale_level": scale_result["scale_level"],
+                    "focus_topic": focus["focus_topic"],
+                    "focus_label": focus["focus_label"],
+                    "focus_item": focus["focus_item"],
+                    "expression_risk": expr_risk,
+                }
+                st.session_state.assessment_prefill = prefill
+                st.session_state.assessment_stage = "dialogue"
+                reset_conversation()
+                st.session_state.messages = [
+                    {
+                        "role": "assistant",
+                        "text": assessment_context_greeting(prefill),
+                    }
+                ]
+                st.rerun()
+            st.stop()
+
+        prefill = st.session_state.get("assessment_prefill") or {}
+        context_cols = st.columns([0.78, 0.22], vertical_alignment="center")
+        with context_cols[0]:
+            st.markdown(
+                f"""
+                <div class="doc-block">
+                <b>本次访谈背景</b><br>
+                {active_user.get('name', '未命名')} · {age} 岁 ·
+                {'女' if gender == 'female' else '男'} ·
+                共病 {comorbidity_count} 项 ·
+                睡眠质量 {sleep_quality}/4 · 自评健康 {self_health}/5<br>
+                量表：{SCALE_LABELS[scale_key]} · {prefill.get('scale_score', '-')} 分 ·
+                当前重点：{prefill.get('focus_label', '-')}
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with context_cols[1]:
+            if st.button(
+                "返回修改",
+                width="stretch",
+                key="return_assessment_setup",
+            ):
+                st.session_state.assessment_stage = "setup"
+                st.session_state.assessment_prefill = None
+                reset_conversation()
+                st.rerun()
         if active_user:
             history = backend.list_assessments(active_user["id"])
             if history:
@@ -6064,6 +6332,11 @@ def render_assessment(api_key: str) -> None:
                 "sleep_quality": sleep_quality,
                 "self_rated_health": self_health,
                 "scale_name": scale_key,
+                "scale_score": prefill.get("scale_score"),
+                "scale_level": prefill.get("scale_level"),
+                "focus_topic": prefill.get("focus_topic"),
+                "focus_label": prefill.get("focus_label"),
+                "focus_item": prefill.get("focus_item"),
                 "api_key": api_key,
                 "cloud_consent": st.session_state.get("cloud_consent", False),
                 "mode": "interview",
@@ -6191,6 +6464,11 @@ def render_assessment(api_key: str) -> None:
             )
 
         user_messages = [m for m in st.session_state.messages if m["role"] == "user"]
+        if not user_messages:
+            st.info(
+                "请先完成至少一轮对话。系统会结合刚才的量表、基本信息和对话内容生成综合结果。"
+            )
+            return
         demographics = {
             "age": age,
             "gender": gender,
@@ -9020,6 +9298,8 @@ def render_records() -> None:
         with action_cols[0]:
             if st.button("设为当前用户并去评估", type="primary", width="stretch"):
                 st.session_state.active_user_id = selected_id
+                st.session_state.assessment_stage = "setup"
+                st.session_state.assessment_prefill = None
                 navigate_to("风险评估")
         with action_cols[1]:
             if st.button("删除这位用户", width="stretch"):
@@ -10330,7 +10610,7 @@ def render_about() -> None:
         · {psyqa_text}<br><br>
         <b>已集成模块</b><br>
         · 账号体系：登录注册、随机加减法人机验证、管理员/普通用户角色、后端数据权限隔离<br>
-        · 风险评估页：对话、量表、人口学/共病、面部表情摘要<br>
+        · 风险评估页：先完成用户、基本信息与量表，再进入基于该背景展开的半结构化对话<br>
         · 用户记录页：本地保存多用户档案、评估历史、风险趋势、JSON 备份与导入恢复、CSV 导出<br>
         · 评估报告：风险评估页可一键导出 Markdown 筛查报告，含风险构成、语言线索与对话记录<br>
         · 自适应访谈 Agent：温情问询与日常陪伴式聊天两种模式，各自保留对话记忆，可选大模型增强<br>

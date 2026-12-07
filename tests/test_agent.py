@@ -1587,6 +1587,31 @@ class AgentTests(unittest.TestCase):
         reset_snapshot = agent.snapshot({"mode": "interview"}, session_id="memory-test")
         self.assertEqual(reset_snapshot["memory"], {})
 
+    def test_prefilled_assessment_context_guides_interview(self):
+        agent = AgentAdapter(api_key=None)
+        context = {
+            "mode": "interview",
+            "age": 78,
+            "gender": "female",
+            "comorbidity_count": 3,
+            "scale_name": "gds15",
+            "scale_score": 11,
+            "scale_level": "severe",
+            "focus_topic": "sleep",
+            "focus_label": "睡眠",
+            "focus_item": "你是否因为脑子里想个不停而无法入睡？",
+        }
+        agent.chat(
+            [{"role": "user", "text": "最近晚上还是不太踏实。"}],
+            context=context,
+            session_id="prefilled-context",
+        )
+        snapshot = agent.snapshot(context, session_id="prefilled-context")
+
+        self.assertEqual(snapshot["assessment_context"]["scale_score"], 11)
+        self.assertEqual(snapshot["assessment_context"]["focus_topic"], "sleep")
+        self.assertEqual(snapshot["topic"], "sleep")
+
     def test_reply_sanitizer_and_repetition_guard(self):
         text = "这是一段很长的回复。" * 40
         clean = AgentAdapter._sanitize_reply(text)

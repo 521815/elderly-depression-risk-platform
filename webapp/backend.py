@@ -1072,6 +1072,7 @@ def agent_chat(messages: list[dict[str, str]], context: dict, session_id: str | 
         "safety_plan_status": snapshot.get("safety_plan_status", ""),
         "clinical_findings": snapshot.get("clinical_findings", {}),
         "clinical_summary": snapshot.get("clinical_summary", ""),
+        "assessment_context": snapshot.get("assessment_context", {}),
         "support_preference": snapshot.get("support_preference", ""),
         "general_medical_id": snapshot.get("general_medical_id", ""),
         "general_medical_title": snapshot.get("general_medical_title", ""),

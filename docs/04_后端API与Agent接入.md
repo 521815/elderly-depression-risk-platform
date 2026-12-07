@@ -137,7 +137,12 @@ POST /api/agent/chat
     "mode": "interview",
     "age": 74,
     "gender": "female",
-    "scale_name": "cesd10"
+    "comorbidity_count": 2,
+    "scale_name": "cesd10",
+    "scale_score": 12,
+    "scale_level": "depression_risk",
+    "focus_topic": "sleep",
+    "focus_label": "睡眠"
   }
 }
 ```

@@ -1054,6 +1054,7 @@ class InterviewState:
     asked_questions: list[str] = field(default_factory=list)
     last_user_signature: str = ""
     last_route: str = ""
+    assessment_context: dict[str, Any] = field(default_factory=dict)
 
 
 CHINESE_CLOCK_NUMBERS = {
@@ -1504,7 +1505,30 @@ class AgentAdapter:
         sid = session_id or (context or {}).get("session_id") or "default"
         mode = (context or {}).get("mode", "interview")
         key = f"{mode}:{sid}"
-        return self._sessions.setdefault(key, InterviewState())
+        state = self._sessions.setdefault(key, InterviewState())
+        context = context or {}
+        assessment_keys = [
+            "age",
+            "gender",
+            "married",
+            "comorbidity_count",
+            "sleep_quality",
+            "self_rated_health",
+            "scale_name",
+            "scale_score",
+            "scale_level",
+            "focus_topic",
+            "focus_label",
+            "focus_item",
+        ]
+        for field_name in assessment_keys:
+            value = context.get(field_name)
+            if value is not None and value != "":
+                state.assessment_context[field_name] = value
+        focus_topic = str(context.get("focus_topic") or "")
+        if state.turn_count == 0 and focus_topic in VALID_TOPIC_KEYS:
+            state.current_topic = focus_topic
+        return state
 
     @staticmethod
     def _remember_asked_questions(
@@ -5078,6 +5102,7 @@ class AgentAdapter:
             "prompt_versions": versions,
             "last_prompt_version": self.last_prompt_version,
             "memory": dict(state.user_facts),
+            "assessment_context": dict(state.assessment_context),
             "memory_summary": state.memory_summary,
             "latency_ms": self.last_latency_ms,
             "fastpath_reason": self.last_fastpath_reason,
@@ -6063,6 +6088,30 @@ class AgentAdapter:
 
             cloud_memory = memory_for_cloud(state.user_facts)
             context_lines = ["## 本轮可核对状态"]
+            if state.assessment_context:
+                assessment = state.assessment_context
+                gender_label = (
+                    "女"
+                    if assessment.get("gender") == "female"
+                    else "男"
+                    if assessment.get("gender") == "male"
+                    else assessment.get("gender", "")
+                )
+                context_lines.append(
+                    "- 已完成的评估前信息："
+                    f"年龄 {assessment.get('age', '-')} 岁，"
+                    f"性别 {gender_label or '-'}，"
+                    f"慢病 {assessment.get('comorbidity_count', '-')} 项，"
+                    f"量表 {assessment.get('scale_name', '-')} "
+                    f"{assessment.get('scale_score', '-')} 分。"
+                    "这些信息已经填写，不要重复逐项询问。"
+                )
+                if assessment.get("focus_label"):
+                    context_lines.append(
+                        "- 量表提示的访谈重点："
+                        f"{assessment.get('focus_label')}。"
+                        "从具体生活场景继续了解，不要机械复述分数。"
+                    )
             if cloud_memory:
                 memory_text = "；".join(
                     f"{key}：{value}" for key, value in cloud_memory.items()
