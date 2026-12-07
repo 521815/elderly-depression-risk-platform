@@ -5114,6 +5114,726 @@ def inject_auth_css() -> None:
                 transform: none !important;
             }
         }
+
+        /* Compact split workspace for account entry */
+        .stApp {
+            background:
+                linear-gradient(135deg, #edf2ef 0%, #e7eeeb 52%, #eef3f0 100%);
+        }
+        [data-testid="stHeader"],
+        [data-testid="stToolbar"] {
+            display: none !important;
+        }
+        .block-container {
+            width: 100%;
+            max-width: none;
+            min-height: 100vh;
+            padding: 0;
+        }
+        .block-container > div {
+            gap: 0 !important;
+        }
+        div[data-testid="stHorizontalBlock"] {
+            gap: 0;
+        }
+        .st-key-auth_panel [data-testid="stHorizontalBlock"] {
+            gap: 0.68rem;
+        }
+        .auth-brand-card,
+        .st-key-auth_panel {
+            min-height: 100vh;
+            opacity: 1;
+            transform: none;
+        }
+        .auth-brand-card {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            max-width: none;
+            min-height: 100vh;
+            height: auto;
+            margin: 0;
+            padding:
+                clamp(1.8rem, 4.5vh, 3.4rem)
+                clamp(2rem, 5vw, 5rem)
+                clamp(1.4rem, 3vh, 2.4rem);
+            overflow: hidden;
+            border: 0;
+            border-right: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 0;
+            color: #f8fffc;
+            background:
+                radial-gradient(circle at 16% 8%, rgba(61, 142, 126, 0.32), transparent 34%),
+                linear-gradient(148deg, #123b3a 0%, #164742 56%, #1a554b 100%);
+            box-shadow:
+                inset -1px 0 0 rgba(255, 255, 255, 0.04),
+                16px 0 38px rgba(21, 56, 57, 0.08);
+            animation: auth-workspace-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+        }
+        .auth-brand-lockup {
+            display: flex;
+            align-items: center;
+            gap: 0.78rem;
+            margin: 0;
+        }
+        .auth-brand-mark {
+            width: 46px;
+            height: 46px;
+            flex: 0 0 46px;
+            padding: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.09);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        }
+        .auth-brand-name {
+            color: #ffffff;
+            font-size: 0.98rem;
+            font-weight: 760;
+        }
+        .auth-brand-sub {
+            margin-top: 0.16rem;
+            color: #abc7c1;
+            font-size: 0.69rem;
+            letter-spacing: 0.03em;
+        }
+        .auth-brand-message {
+            display: block;
+            margin-top: clamp(2rem, 7vh, 5rem);
+            padding: 0;
+            border: 0;
+        }
+        .auth-stage-label {
+            margin: 0;
+            color: #8fb9b1;
+            font-family: "SFMono-Regular", "Menlo", monospace;
+            font-size: 0.64rem;
+            font-weight: 740;
+            letter-spacing: 0.15em;
+        }
+        .auth-brand-card h1,
+        .auth-brand-message h1 {
+            max-width: 12ch;
+            margin: 0.62rem 0 0;
+            color: #ffffff;
+            font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Times New Roman", serif;
+            font-size: clamp(2.45rem, 4.1vw, 4rem);
+            font-weight: 700;
+            line-height: 1.22;
+        }
+        .auth-brand-copy,
+        .auth-brand-message .auth-brand-copy {
+            max-width: 27rem;
+            margin: 1rem 0 0;
+            color: #b9d0cb;
+            font-size: 0.96rem;
+            line-height: 1.78;
+        }
+        .auth-stage-rail {
+            display: grid;
+            gap: 7px;
+            margin-top: auto;
+            padding: 7px;
+            border: 1px solid rgba(204, 231, 224, 0.18);
+            border-radius: 12px;
+            background: rgba(5, 30, 29, 0.20);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.07),
+                0 14px 28px rgba(4, 28, 28, 0.10);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+        .auth-stage-item {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 0.82rem;
+            min-width: 0;
+            padding: 0.88rem 0.92rem;
+            overflow: hidden;
+            border: 1px solid transparent;
+            border-radius: 9px;
+            color: #c9dcd7;
+            background: rgba(255, 255, 255, 0.035);
+            transform: translateZ(0);
+            transition:
+                transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                border-color 180ms ease,
+                background 180ms ease,
+                box-shadow 220ms ease;
+        }
+        .auth-stage-item::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(
+                112deg,
+                transparent 16%,
+                rgba(255, 255, 255, 0.23) 46%,
+                transparent 72%
+            );
+            transform: translateX(-130%);
+            transition: transform 540ms cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+        }
+        .auth-stage-item:hover {
+            border-color: rgba(201, 228, 221, 0.30);
+            background: rgba(255, 255, 255, 0.085);
+            transform: translateX(3px) translateY(-1px);
+            box-shadow: 0 10px 20px rgba(4, 26, 26, 0.17);
+        }
+        .auth-stage-item:hover::before {
+            transform: translateX(130%);
+        }
+        .auth-stage-item.is-active {
+            border-color: rgba(255, 255, 255, 0.76);
+            color: #ffffff;
+            background:
+                radial-gradient(circle at 14% 16%, rgba(255, 255, 255, 0.19), transparent 40%),
+                linear-gradient(135deg, #0e7166 0%, #173f4d 100%);
+            box-shadow:
+                inset 0 0 0 1px rgba(255, 255, 255, 0.13),
+                0 10px 24px rgba(4, 27, 31, 0.24);
+            animation: auth-stage-breathe 4.8s ease-in-out infinite;
+        }
+        .auth-stage-index {
+            display: grid;
+            place-items: center;
+            width: 32px;
+            height: 32px;
+            flex: 0 0 32px;
+            border: 1px solid currentColor;
+            border-radius: 50%;
+            font-family: "SFMono-Regular", "Menlo", monospace;
+            font-size: 0.59rem;
+            font-weight: 760;
+        }
+        .auth-stage-copy {
+            display: grid;
+            min-width: 0;
+            line-height: 1.15;
+        }
+        .auth-stage-copy b {
+            color: inherit;
+            font-size: 0.88rem;
+            font-weight: 720;
+        }
+        .auth-stage-copy small {
+            margin-top: 0.2rem;
+            color: inherit;
+            font-size: 0.66rem;
+            opacity: 0.66;
+        }
+        .auth-brand-footer {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.55rem 0.9rem;
+            margin-top: clamp(1rem, 2.8vh, 2rem);
+            padding-top: 0.88rem;
+            border-top: 1px solid rgba(205, 230, 223, 0.16);
+            color: #9fbdb7;
+            font-size: 0.67rem;
+            font-weight: 650;
+        }
+        .auth-brand-footer span::before {
+            content: "";
+            display: inline-block;
+            width: 4px;
+            height: 4px;
+            margin-right: 0.38rem;
+            border-radius: 50%;
+            background: #d4aa66;
+            vertical-align: 0.12em;
+        }
+        .st-key-auth_panel {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            max-width: none;
+            min-height: 100vh;
+            margin: 0;
+            padding:
+                clamp(2.5rem, 8vh, 5.8rem)
+                clamp(2.4rem, 6vw, 6rem)
+                clamp(1.35rem, 3vh, 2.4rem);
+            overflow: hidden;
+            border: 0;
+            border-radius: 0;
+            background:
+                linear-gradient(145deg, rgba(255, 255, 255, 0.98), rgba(249, 252, 250, 0.94));
+            box-shadow:
+                inset 1px 0 0 rgba(255, 255, 255, 0.94),
+                -14px 0 34px rgba(34, 65, 67, 0.055);
+            backdrop-filter: blur(18px) saturate(1.04);
+            -webkit-backdrop-filter: blur(18px) saturate(1.04);
+            animation: auth-workspace-in 440ms cubic-bezier(0.2, 0.8, 0.2, 1) 55ms both;
+        }
+        .st-key-auth_panel [data-testid="stVerticalBlock"] {
+            gap: 0.68rem;
+        }
+        .auth-form-head {
+            margin: 0;
+        }
+        .auth-eyebrow {
+            color: #527970;
+            font-family: "SFMono-Regular", "Menlo", monospace;
+            font-size: 0.64rem;
+            font-weight: 760;
+            letter-spacing: 0.13em;
+        }
+        .st-key-auth_panel .auth-form-head h2 {
+            margin: 0.34rem 0 0.26rem;
+            color: #132b30;
+            font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Times New Roman", serif;
+            font-size: clamp(2.25rem, 3vw, 3rem);
+            line-height: 1.2;
+        }
+        .auth-form-head p {
+            margin: 0;
+            color: #687b7d;
+            font-size: 0.94rem;
+            line-height: 1.65;
+        }
+        .st-key-auth_panel .auth-rule {
+            margin: 0.82rem 0 1rem;
+            padding: 0.64rem 0.78rem;
+            border: 1px solid #dde6e2;
+            border-left: 3px solid #c89b57;
+            border-radius: 8px;
+            color: #5e7172;
+            background: #f7faf8;
+            font-size: 0.8rem;
+            line-height: 1.5;
+        }
+        .st-key-auth_panel [data-testid="stTabs"] {
+            margin: 0.15rem 0 0;
+        }
+        .st-key-auth_panel [data-testid="stTabs"] [data-baseweb="tab-list"] {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 4px;
+            width: 100%;
+            padding: 5px;
+            border: 1px solid #d7e1de;
+            border-radius: 11px;
+            background: #edf3f0;
+            box-shadow: inset 0 1px 2px rgba(25, 59, 61, 0.05);
+        }
+        .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"] {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 0;
+            height: 2.8rem;
+            padding: 0.28rem 0.45rem;
+            overflow: hidden;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            color: #5c7273;
+            background: transparent;
+            box-shadow: none;
+            transition:
+                transform 210ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                color 170ms ease,
+                border-color 170ms ease,
+                background 170ms ease,
+                box-shadow 210ms ease;
+        }
+        .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"]::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(
+                112deg,
+                transparent 16%,
+                rgba(255, 255, 255, 0.72) 46%,
+                transparent 72%
+            );
+            transform: translateX(-130%);
+            transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+        }
+        .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"] p {
+            position: relative;
+            z-index: 1;
+            color: inherit;
+            font-size: 0.85rem;
+            font-weight: 710;
+        }
+        .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"]:hover {
+            border-color: rgba(125, 154, 147, 0.54);
+            color: #18393a;
+            background: rgba(255, 255, 255, 0.88);
+            transform: translateY(-1px);
+            box-shadow: 0 7px 15px rgba(38, 68, 69, 0.08);
+        }
+        .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"]:hover::before {
+            transform: translateX(130%);
+        }
+        .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] {
+            border-color: rgba(255, 255, 255, 0.80);
+            color: #ffffff;
+            background:
+                radial-gradient(circle at 16% 15%, rgba(255, 255, 255, 0.19), transparent 40%),
+                linear-gradient(135deg, #0d7469 0%, #173f4d 100%);
+            box-shadow:
+                inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+                0 8px 18px rgba(18, 62, 66, 0.18);
+            transform: translateY(-1px);
+        }
+        .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] p {
+            color: #ffffff;
+        }
+        .st-key-auth_panel [data-testid="stTabs"] [data-baseweb="tab-highlight"],
+        .st-key-auth_panel [data-testid="stTabs"] [data-baseweb="tab-border"] {
+            display: none;
+        }
+        .st-key-auth_panel [data-testid="stTabPanel"] {
+            padding-top: 0.7rem;
+        }
+        .st-key-auth_panel div[data-testid="stForm"] {
+            gap: 0.68rem;
+            padding: 0.4rem 0 0;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+        }
+        .st-key-auth_panel [data-testid="stWidgetLabel"] p {
+            color: #354f52;
+            font-size: 0.79rem;
+            font-weight: 690;
+        }
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="input"],
+        .st-key-auth_panel div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+            min-height: 3.05rem;
+            border: 1px solid #cbdad6;
+            border-radius: 10px;
+            background: #f9fcfa;
+            box-shadow: inset 0 1px 2px rgba(22, 62, 63, 0.035);
+            transition:
+                transform 190ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                border-color 170ms ease,
+                background 170ms ease,
+                box-shadow 190ms ease;
+        }
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="input"]:hover,
+        .st-key-auth_panel div[data-testid="stSelectbox"] div[data-baseweb="select"] > div:hover {
+            border-color: #9fbbb4;
+            background: #ffffff;
+            transform: translateY(-1px);
+            box-shadow:
+                inset 0 1px 2px rgba(22, 62, 63, 0.025),
+                0 6px 13px rgba(30, 67, 68, 0.07);
+        }
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="input"]:focus-within,
+        .st-key-auth_panel div[data-testid="stSelectbox"] div[data-baseweb="select"] > div:focus-within {
+            border-color: #0f766e;
+            background: #ffffff;
+            box-shadow:
+                0 0 0 3px rgba(15, 118, 110, 0.12),
+                0 7px 16px rgba(26, 69, 69, 0.08);
+        }
+        .st-key-auth_panel div[data-testid="stTextInput"] input {
+            min-height: 2.95rem;
+            border: 0;
+            background: transparent;
+            color: #183336;
+        }
+        .st-key-auth_panel [data-testid="stAlert"] {
+            display: flex;
+            align-items: center;
+            min-height: 3.05rem;
+            border: 1px solid #cbded9;
+            border-left: 3px solid #c79a55;
+            border-radius: 9px;
+            background: #f1f7f4;
+            color: #344e50;
+            box-shadow: none;
+        }
+        .st-key-auth_panel [data-testid="stAlert"] p {
+            color: inherit;
+            font-size: 0.79rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .st-key-auth_panel [data-testid="stAlert"] svg {
+            color: #8c6c34;
+        }
+        .st-key-auth_panel div[data-testid="stFormSubmitButton"] button,
+        .st-key-auth_panel .stButton > button {
+            position: relative;
+            min-height: 3.05rem;
+            overflow: hidden;
+            border-radius: 9px;
+            font-weight: 720;
+            transition:
+                transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                border-color 170ms ease,
+                background 170ms ease,
+                box-shadow 200ms ease,
+                filter 170ms ease;
+        }
+        .st-key-auth_panel div[data-testid="stFormSubmitButton"] button::before,
+        .st-key-auth_panel .stButton > button::before {
+            content: "";
+            position: absolute;
+            inset: -30% auto -30% -32%;
+            width: 24%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.44), transparent);
+            transform: skewX(-18deg);
+            transition: left 520ms cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+        }
+        .st-key-auth_panel div[data-testid="stFormSubmitButton"] button:hover::before,
+        .st-key-auth_panel .stButton > button:hover::before {
+            left: 116%;
+        }
+        .st-key-auth_panel div[data-testid="stFormSubmitButton"] button p,
+        .st-key-auth_panel .stButton > button p {
+            position: relative;
+            z-index: 1;
+        }
+        .st-key-auth_panel div[data-testid="stFormSubmitButton"] button {
+            border: 1px solid rgba(255, 255, 255, 0.72);
+            color: #ffffff;
+            background:
+                radial-gradient(circle at 15% 15%, rgba(255, 255, 255, 0.18), transparent 40%),
+                linear-gradient(135deg, #0e766a 0%, #173f4d 100%);
+            box-shadow:
+                inset 0 0 0 1px rgba(255, 255, 255, 0.13),
+                0 9px 19px rgba(18, 72, 71, 0.18);
+        }
+        .st-key-auth_panel div[data-testid="stFormSubmitButton"] button:hover {
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.90);
+            background:
+                radial-gradient(circle at 15% 15%, rgba(255, 255, 255, 0.22), transparent 42%),
+                linear-gradient(135deg, #0c6e63 0%, #133944 100%);
+            transform: translateY(-2px) scale(1.006);
+            box-shadow:
+                inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+                0 13px 25px rgba(18, 72, 71, 0.24);
+            filter: none;
+        }
+        .st-key-auth_panel div[data-testid="stFormSubmitButton"] button:active {
+            transform: translateY(0) scale(0.99);
+            box-shadow:
+                inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+                0 5px 12px rgba(18, 72, 71, 0.18);
+        }
+        .st-key-auth_panel .stButton > button {
+            border: 1px solid #bfd3ce;
+            color: #244e4c;
+            background: #f4f9f7;
+            box-shadow: 0 5px 13px rgba(35, 72, 70, 0.06);
+        }
+        .st-key-auth_panel .stButton > button:hover {
+            border-color: #95b5ac;
+            color: #173f3d;
+            background: #ffffff;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(35, 72, 70, 0.10);
+        }
+        .auth-access-board {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            margin-top: auto;
+            overflow: hidden;
+            border: 1px solid #dce6e2;
+            border-radius: 10px;
+            background: #f6faf8;
+        }
+        .auth-access-item {
+            min-width: 0;
+            padding: 0.86rem 0.95rem;
+        }
+        .auth-access-item + .auth-access-item {
+            border-left: 1px solid #dce6e2;
+        }
+        .auth-access-item span,
+        .auth-access-item strong {
+            display: block;
+        }
+        .auth-access-item span {
+            color: #7a8b8c;
+            font-size: 0.68rem;
+            font-weight: 650;
+        }
+        .auth-access-item strong {
+            margin-top: 0.18rem;
+            color: #27494b;
+            font-size: 0.83rem;
+            font-weight: 730;
+        }
+        .st-key-auth_panel .auth-security-note {
+            margin: 0.7rem 0 0;
+            padding: 0.72rem 0 0;
+            border: 0;
+            border-top: 1px solid #dce5e2;
+            border-radius: 0;
+            color: #728183;
+            background: transparent;
+            font-size: 0.75rem;
+            line-height: 1.52;
+        }
+        .st-key-auth_panel > [data-testid="stElementContainer"]:last-child {
+            margin-top: auto;
+        }
+        .st-key-auth_panel button:focus-visible,
+        .st-key-auth_panel input:focus-visible,
+        .st-key-auth_panel [role="tab"]:focus-visible {
+            outline: 2px solid #0f766e !important;
+            outline-offset: 2px !important;
+        }
+        @keyframes auth-workspace-in {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        @keyframes auth-stage-breathe {
+            0%, 100% {
+                box-shadow:
+                    inset 0 0 0 1px rgba(255, 255, 255, 0.13),
+                    0 9px 22px rgba(4, 27, 31, 0.22);
+            }
+            50% {
+                box-shadow:
+                    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+                    0 13px 28px rgba(4, 27, 31, 0.30);
+            }
+        }
+        @media (max-width: 900px) {
+            .block-container {
+                min-height: 100vh;
+                padding: 0;
+            }
+            div[data-testid="stHorizontalBlock"] {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 0 !important;
+            }
+            div[data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+                width: 100% !important;
+                min-width: 100% !important;
+                flex: 1 1 100% !important;
+            }
+            .auth-brand-card,
+            .st-key-auth_panel {
+                min-height: auto;
+                height: auto;
+                border-radius: 0;
+            }
+            .auth-brand-card {
+                padding: 1.4rem;
+                border-right: 0;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            }
+            .auth-brand-message {
+                margin-top: 1.25rem;
+            }
+            .auth-brand-card h1,
+            .auth-brand-message h1 {
+                max-width: none;
+                font-size: clamp(2rem, 8vw, 2.7rem);
+            }
+            .auth-stage-rail {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                margin-top: 1.15rem;
+            }
+            .auth-stage-item {
+                gap: 0.42rem;
+                padding: 0.58rem;
+            }
+            .auth-stage-item:hover {
+                transform: translateY(-2px);
+            }
+            .auth-stage-index {
+                width: 24px;
+                height: 24px;
+                flex-basis: 24px;
+            }
+            .auth-stage-copy {
+                line-height: 1.2;
+            }
+            .auth-stage-copy b {
+                font-size: 0.75rem;
+            }
+            .auth-stage-copy small {
+                display: none;
+            }
+            .st-key-auth_panel {
+                min-height: auto;
+                padding: 1.4rem;
+            }
+            .auth-access-board {
+                margin-top: 1.2rem;
+            }
+        }
+        @media (max-width: 560px) {
+            .auth-brand-lockup {
+                gap: 0.62rem;
+            }
+            .auth-brand-mark {
+                width: 40px;
+                height: 40px;
+                flex-basis: 40px;
+            }
+            .auth-stage-rail {
+                display: none;
+            }
+            .auth-brand-footer {
+                margin-top: 0.9rem;
+            }
+            .st-key-auth_panel {
+                padding: 1.1rem;
+            }
+            .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"] {
+                height: 2.35rem;
+                padding-inline: 0.3rem;
+            }
+            .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"] p {
+                font-size: 0.78rem;
+            }
+            .auth-access-item {
+                padding: 0.72rem 0.55rem;
+            }
+            .auth-access-item strong {
+                font-size: 0.76rem;
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .auth-brand-card,
+            .st-key-auth_panel,
+            .auth-stage-item.is-active {
+                animation: none !important;
+            }
+            .auth-stage-item,
+            .auth-stage-item::before,
+            .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"],
+            .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"]::before,
+            .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="input"],
+            .st-key-auth_panel div[data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+            .st-key-auth_panel div[data-testid="stFormSubmitButton"] button,
+            .st-key-auth_panel .stButton > button {
+                transition: none !important;
+            }
+            .auth-stage-item:hover,
+            .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"]:hover,
+            .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="input"]:hover,
+            .st-key-auth_panel div[data-testid="stSelectbox"] div[data-baseweb="select"] > div:hover,
+            .st-key-auth_panel div[data-testid="stFormSubmitButton"] button:hover,
+            .st-key-auth_panel div[data-testid="stFormSubmitButton"] button:active,
+            .st-key-auth_panel .stButton > button:hover {
+                transform: none !important;
+            }
+        }
         </style>
         """,
         unsafe_allow_html=True,
@@ -5162,7 +5882,7 @@ def ensure_auth_session() -> bool:
 
 def render_auth_gate() -> None:
     inject_auth_css()
-    _, shell, _ = st.columns([0.08, 2.84, 0.08])
+    shell = st.columns([1])[0]
     with shell:
         logo_path = PROJECT_ROOT / "webapp" / "assets" / "logo-mark.svg"
         logo_uri = ""
@@ -5171,222 +5891,271 @@ def render_auth_gate() -> None:
                 "data:image/svg+xml;base64,"
                 + base64.b64encode(logo_path.read_bytes()).decode("ascii")
             )
-        st.markdown(
-            f"""
-            <div class="auth-brand-card">
-                <div class="auth-brand-lockup">
-                    <div class="auth-brand-mark"><img src="{logo_uri}" alt=""></div>
-                    <div>
-                        <div class="auth-brand-name">老年抑郁风险筛查</div>
-                        <div class="auth-brand-sub">Clinical research screening</div>
+        brand_col, form_col = st.columns(
+            [0.82, 1.18],
+            gap="small",
+            vertical_alignment="top",
+        )
+        with brand_col:
+            st.markdown(
+                f"""
+                <section class="auth-brand-card" aria-label="研究工作台说明">
+                    <div class="auth-brand-lockup">
+                        <div class="auth-brand-mark"><img src="{logo_uri}" alt=""></div>
+                        <div>
+                            <div class="auth-brand-name">老年抑郁风险筛查</div>
+                            <div class="auth-brand-sub">Clinical research screening</div>
+                        </div>
                     </div>
-                </div>
-                <div class="auth-brand-message">
-                    <h1>从对话开始，整理风险线索</h1>
-                    <p class="auth-brand-copy">
-                        结合量表、共病背景与可用行为信号，生成可解释的科研风险提示。
-                    </p>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        auth_panel = st.container(key="auth_panel")
-        auth_panel.markdown(
-            """
-            <div class="auth-form-head">
-                <div class="auth-eyebrow">账号入口</div>
-                <h2>登录工作台</h2>
-                <p>使用已有账号进入，普通用户也可以直接注册。</p>
-            </div>
-            <div class="auth-rule">
-                用户名允许 @ _ - &amp; ¥ $ # 和数字、大小写字母；密码至少 8 位，并同时包含大写和小写字母。
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        flash = st.session_state.pop("auth_flash", None)
-        if flash:
-            auth_panel.error(flash)
-        login_tab, register_tab, recovery_tab = auth_panel.tabs(
-            ["登录", "注册", "找回密码"]
-        )
-
-        with login_tab:
-            with st.form("auth_login_form"):
-                username = st.text_input("用户名", key="login_username")
-                password = st.text_input("密码", type="password", key="login_password")
-                challenge = _auth_challenge("login_challenge")
-                challenge_col, answer_col = st.columns(
-                    [1.08, 0.92],
-                    vertical_alignment="bottom",
-                )
-                with challenge_col:
-                    if challenge:
-                        st.info(f"人机验证：{challenge['question']}")
-                    else:
-                        st.error("无法连接后端获取人机验证，请确认桌面版后端已启动。")
-                with answer_col:
-                    answer = st.text_input("计算结果", key="login_answer")
-                submitted = st.form_submit_button(
-                    "登录",
-                    width="stretch",
-                    type="primary",
-                )
-            if submitted:
-                if challenge is None:
-                    st.session_state.auth_flash = "无法获取人机验证，请稍后重试"
-                else:
-                    result = backend.auth_login(
-                        username.strip(),
-                        password,
-                        challenge["challenge_id"],
-                        answer.strip(),
-                    )
-                    if result.get("ok"):
-                        _finish_login(result)
-                        st.rerun()
-                    st.session_state.auth_flash = result.get("error") or "登录失败"
-                    st.session_state.pop("login_challenge", None)
-                    st.rerun()
-
-        with register_tab:
-            question_options = backend.auth_security_options() or [
-                "您最喜欢的颜色是？",
-                "您小时候居住的城市是？",
-                "您最喜欢的一道菜是？",
-                "您第一只宠物的名字是？",
-            ]
-            with st.form("auth_register_form"):
-                reg_username = st.text_input("用户名", key="register_username")
-                display_name = st.text_input("显示名称（可选）", key="register_display_name")
-                reg_password = st.text_input(
-                    "密码", type="password", key="register_password"
-                )
-                confirm_password = st.text_input(
-                    "确认密码", type="password", key="register_confirm_password"
-                )
-                reg_challenge = _auth_challenge("register_challenge")
-                if reg_challenge:
-                    st.info(f"人机验证：{reg_challenge['question']}")
-                else:
-                    st.error("无法连接后端获取人机验证，请确认桌面版后端已启动。")
-                reg_answer = st.text_input("请输入计算结果", key="register_answer")
-                st.markdown("**密保问题**")
-                security_questions = []
-                security_answers = []
-                for index in range(3):
-                    q_col, a_col = st.columns([1.25, 1])
-                    with q_col:
-                        question = st.selectbox(
-                            f"问题 {index + 1}",
-                            question_options,
-                            index=min(index, len(question_options) - 1),
-                            key=f"register_security_question_{index}",
-                        )
-                    with a_col:
-                        answer = st.text_input(
-                            f"答案 {index + 1}",
-                            key=f"register_security_answer_{index}",
-                        )
-                    security_questions.append(question)
-                    security_answers.append(answer)
-                register_submitted = st.form_submit_button(
-                    "注册并登录",
-                    width="stretch",
-                    type="primary",
-                )
-            if register_submitted:
-                if reg_challenge is None:
-                    st.session_state.auth_flash = "无法获取人机验证，请稍后重试"
-                elif reg_password != confirm_password:
-                    st.session_state.auth_flash = "两次输入的密码不一致"
-                elif len(set(security_questions)) != 3:
-                    st.session_state.auth_flash = "三个密保问题不能重复"
-                else:
-                    result = backend.auth_register(
-                        reg_username.strip(),
-                        reg_password,
-                        display_name.strip(),
-                        reg_challenge["challenge_id"],
-                        reg_answer.strip(),
-                        security_questions,
-                        security_answers,
-                    )
-                    if result.get("ok"):
-                        _finish_login(result)
-                        st.rerun()
-                    st.session_state.auth_flash = result.get("error") or "注册失败"
-                st.session_state.pop("register_challenge", None)
-                st.rerun()
-
-        with recovery_tab:
-            st.caption("先填写完整用户名并获取密保问题，再回答全部问题并设置新密码。")
-            recovery_username = st.text_input(
-                "用户名", key="recovery_username_input"
+                    <div class="auth-brand-message">
+                        <div class="auth-stage-label">研究工作台</div>
+                        <h1>让评估、对话与风险线索保持连贯</h1>
+                        <p class="auth-brand-copy">
+                            从基线信息出发，带着上下文完成对话与结果复核。
+                        </p>
+                    </div>
+                    <div class="auth-stage-rail" aria-label="工作流程">
+                        <div class="auth-stage-item is-active">
+                            <span class="auth-stage-index">01</span>
+                            <span class="auth-stage-copy">
+                                <b>基线评估</b>
+                                <small>背景信息与量表</small>
+                            </span>
+                        </div>
+                        <div class="auth-stage-item">
+                            <span class="auth-stage-index">02</span>
+                            <span class="auth-stage-copy">
+                                <b>情境对话</b>
+                                <small>延续评估上下文</small>
+                            </span>
+                        </div>
+                        <div class="auth-stage-item">
+                            <span class="auth-stage-index">03</span>
+                            <span class="auth-stage-copy">
+                                <b>风险复核</b>
+                                <small>线索与结果归档</small>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="auth-brand-footer">
+                        <span>本地优先</span>
+                        <span>科研辅助</span>
+                        <span>结果可解释</span>
+                    </div>
+                </section>
+                """,
+                unsafe_allow_html=True,
             )
-            if st.button("获取密保问题", width="stretch", key="recovery_questions_button"):
-                result = backend.auth_recovery_questions(recovery_username.strip())
-                if result.get("ok"):
-                    st.session_state.recovery_username = recovery_username.strip()
-                    st.session_state.recovery_questions = result.get("questions") or []
-                    st.session_state.auth_flash = "密保问题已加载，请完整作答"
-                else:
-                    st.session_state.auth_flash = result.get("error") or "无法获取密保问题"
-                    st.session_state.pop("recovery_questions", None)
-                st.rerun()
+        with form_col:
+            auth_panel = st.container(key="auth_panel")
+            auth_panel.markdown(
+                """
+                <div class="auth-form-head">
+                    <div class="auth-eyebrow">账号入口</div>
+                    <h2>进入研究工作台</h2>
+                    <p>登录后继续评估、对话与结果查看。</p>
+                </div>
+                <div class="auth-rule">
+                    密码至少 8 位，并同时包含大写和小写字母。
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            flash = st.session_state.pop("auth_flash", None)
+            if flash:
+                auth_panel.error(flash)
+            login_tab, register_tab, recovery_tab = auth_panel.tabs(
+                ["登录", "注册", "找回密码"]
+            )
 
-            recovery_questions = st.session_state.get("recovery_questions") or []
-            if recovery_questions:
-                with st.form("auth_recovery_form"):
-                    recovery_answers = []
-                    for index, question in enumerate(recovery_questions):
-                        st.markdown(f"**{index + 1}. {question}**")
-                        recovery_answers.append(
-                            st.text_input(
-                                f"答案 {index + 1}",
-                                key=f"recovery_answer_{index}",
-                            )
-                        )
-                    new_password = st.text_input(
-                        "新密码", type="password", key="recovery_new_password"
+            with login_tab:
+                with st.form("auth_login_form"):
+                    username = st.text_input("用户名", key="login_username")
+                    password = st.text_input("密码", type="password", key="login_password")
+                    challenge = _auth_challenge("login_challenge")
+                    challenge_col, answer_col = st.columns(
+                        [1.08, 0.92],
+                        vertical_alignment="bottom",
                     )
-                    confirm_new_password = st.text_input(
-                        "确认新密码",
-                        type="password",
-                        key="recovery_confirm_password",
-                    )
-                    reset_submitted = st.form_submit_button(
-                        "重置密码",
+                    with challenge_col:
+                        if challenge:
+                            st.info(f"人机验证：{challenge['question']}")
+                        else:
+                            st.error("无法连接后端获取人机验证，请确认桌面版后端已启动。")
+                    with answer_col:
+                        answer = st.text_input("计算结果", key="login_answer")
+                    submitted = st.form_submit_button(
+                        "登录",
                         width="stretch",
                         type="primary",
                     )
-                if reset_submitted:
-                    if new_password != confirm_new_password:
-                        st.session_state.auth_flash = "两次输入的新密码不一致"
+                if submitted:
+                    if challenge is None:
+                        st.session_state.auth_flash = "无法获取人机验证，请稍后重试"
                     else:
-                        result = backend.auth_recovery_reset(
-                            st.session_state.get("recovery_username", ""),
-                            recovery_answers,
-                            new_password,
+                        result = backend.auth_login(
+                            username.strip(),
+                            password,
+                            challenge["challenge_id"],
+                            answer.strip(),
                         )
                         if result.get("ok"):
-                            st.session_state.auth_flash = "密码已重置，请返回登录"
-                            st.session_state.pop("recovery_questions", None)
-                            st.session_state.pop("recovery_username", None)
-                        else:
-                            st.session_state.auth_flash = result.get("error") or "密码重置失败"
+                            _finish_login(result)
+                            st.rerun()
+                        st.session_state.auth_flash = result.get("error") or "登录失败"
+                        st.session_state.pop("login_challenge", None)
+                        st.rerun()
+
+            with register_tab:
+                question_options = backend.auth_security_options() or [
+                    "您最喜欢的颜色是？",
+                    "您小时候居住的城市是？",
+                    "您最喜欢的一道菜是？",
+                    "您第一只宠物的名字是？",
+                ]
+                with st.form("auth_register_form"):
+                    reg_username = st.text_input("用户名", key="register_username")
+                    display_name = st.text_input("显示名称（可选）", key="register_display_name")
+                    reg_password = st.text_input(
+                        "密码", type="password", key="register_password"
+                    )
+                    confirm_password = st.text_input(
+                        "确认密码", type="password", key="register_confirm_password"
+                    )
+                    reg_challenge = _auth_challenge("register_challenge")
+                    if reg_challenge:
+                        st.info(f"人机验证：{reg_challenge['question']}")
+                    else:
+                        st.error("无法连接后端获取人机验证，请确认桌面版后端已启动。")
+                    reg_answer = st.text_input("请输入计算结果", key="register_answer")
+                    st.markdown("**密保问题**")
+                    security_questions = []
+                    security_answers = []
+                    for index in range(3):
+                        q_col, a_col = st.columns([1.25, 1])
+                        with q_col:
+                            question = st.selectbox(
+                                f"问题 {index + 1}",
+                                question_options,
+                                index=min(index, len(question_options) - 1),
+                                key=f"register_security_question_{index}",
+                            )
+                        with a_col:
+                            answer = st.text_input(
+                                f"答案 {index + 1}",
+                                key=f"register_security_answer_{index}",
+                            )
+                        security_questions.append(question)
+                        security_answers.append(answer)
+                    register_submitted = st.form_submit_button(
+                        "注册并登录",
+                        width="stretch",
+                        type="primary",
+                    )
+                if register_submitted:
+                    if reg_challenge is None:
+                        st.session_state.auth_flash = "无法获取人机验证，请稍后重试"
+                    elif reg_password != confirm_password:
+                        st.session_state.auth_flash = "两次输入的密码不一致"
+                    elif len(set(security_questions)) != 3:
+                        st.session_state.auth_flash = "三个密保问题不能重复"
+                    else:
+                        result = backend.auth_register(
+                            reg_username.strip(),
+                            reg_password,
+                            display_name.strip(),
+                            reg_challenge["challenge_id"],
+                            reg_answer.strip(),
+                            security_questions,
+                            security_answers,
+                        )
+                        if result.get("ok"):
+                            _finish_login(result)
+                            st.rerun()
+                        st.session_state.auth_flash = result.get("error") or "注册失败"
+                    st.session_state.pop("register_challenge", None)
                     st.rerun()
 
-        auth_panel.markdown(
-            """
-            <div class="auth-security-note">
-                仅用于科研风险筛查，不替代医生诊断。数据默认本地处理，
-                启用第三方模型前会单独征得同意并完成脱敏。
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+            with recovery_tab:
+                st.caption("先填写完整用户名并获取密保问题，再回答全部问题并设置新密码。")
+                recovery_username = st.text_input(
+                    "用户名", key="recovery_username_input"
+                )
+                if st.button("获取密保问题", width="stretch", key="recovery_questions_button"):
+                    result = backend.auth_recovery_questions(recovery_username.strip())
+                    if result.get("ok"):
+                        st.session_state.recovery_username = recovery_username.strip()
+                        st.session_state.recovery_questions = result.get("questions") or []
+                        st.session_state.auth_flash = "密保问题已加载，请完整作答"
+                    else:
+                        st.session_state.auth_flash = result.get("error") or "无法获取密保问题"
+                        st.session_state.pop("recovery_questions", None)
+                    st.rerun()
+
+                recovery_questions = st.session_state.get("recovery_questions") or []
+                if recovery_questions:
+                    with st.form("auth_recovery_form"):
+                        recovery_answers = []
+                        for index, question in enumerate(recovery_questions):
+                            st.markdown(f"**{index + 1}. {question}**")
+                            recovery_answers.append(
+                                st.text_input(
+                                    f"答案 {index + 1}",
+                                    key=f"recovery_answer_{index}",
+                                )
+                            )
+                        new_password = st.text_input(
+                            "新密码", type="password", key="recovery_new_password"
+                        )
+                        confirm_new_password = st.text_input(
+                            "确认新密码",
+                            type="password",
+                            key="recovery_confirm_password",
+                        )
+                        reset_submitted = st.form_submit_button(
+                            "重置密码",
+                            width="stretch",
+                            type="primary",
+                        )
+                    if reset_submitted:
+                        if new_password != confirm_new_password:
+                            st.session_state.auth_flash = "两次输入的新密码不一致"
+                        else:
+                            result = backend.auth_recovery_reset(
+                                st.session_state.get("recovery_username", ""),
+                                recovery_answers,
+                                new_password,
+                            )
+                            if result.get("ok"):
+                                st.session_state.auth_flash = "密码已重置，请返回登录"
+                                st.session_state.pop("recovery_questions", None)
+                                st.session_state.pop("recovery_username", None)
+                            else:
+                                st.session_state.auth_flash = result.get("error") or "密码重置失败"
+                        st.rerun()
+
+            auth_panel.markdown(
+                """
+                <div class="auth-access-board" aria-label="数据处理说明">
+                    <div class="auth-access-item">
+                        <span>数据存储</span>
+                        <strong>默认本地</strong>
+                    </div>
+                    <div class="auth-access-item">
+                        <span>第三方模型</span>
+                        <strong>先征得同意</strong>
+                    </div>
+                    <div class="auth-access-item">
+                        <span>使用边界</span>
+                        <strong>科研辅助</strong>
+                    </div>
+                </div>
+                <div class="auth-security-note">
+                    仅用于科研风险筛查，不替代医生诊断；第三方模型调用前会完成脱敏确认。
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
 
 def risk_gauge(probability: float) -> go.Figure:
