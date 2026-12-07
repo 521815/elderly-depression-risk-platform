@@ -430,6 +430,7 @@ def inject_css() -> None:
             left: 118%;
         }
         [class*="st-key-scale_item_"] {
+            border-radius: 12px !important;
             transition:
                 transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
                 border-color 190ms ease,
@@ -441,6 +442,7 @@ def inject_css() -> None:
             box-shadow: 0 9px 22px rgba(21, 55, 62, 0.10);
         }
         [class*="st-key-scale_item_"] [role="radiogroup"] {
+            border-radius: 11px !important;
             border-color: #dde5e2;
             background: #f3f6f4;
         }
@@ -450,7 +452,12 @@ def inject_css() -> None:
             overflow: hidden;
             cursor: pointer;
             border: 1px solid transparent;
+            border-radius: 8px !important;
             background: transparent;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            text-align: center !important;
             transition:
                 transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
                 color 170ms ease,
@@ -505,6 +512,11 @@ def inject_css() -> None:
             position: relative;
             z-index: 1;
             color: inherit !important;
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label p {
+            width: 100% !important;
+            margin: 0 !important;
+            text-align: center !important;
         }
         @keyframes assessment-breathe {
             0%, 100% { box-shadow: 0 9px 22px rgba(14, 83, 77, 0.20); }
@@ -2784,7 +2796,8 @@ def inject_css() -> None:
             min-height: 2.05rem;
             padding: 0.24rem 0.36rem;
             border-color: transparent;
-            border-radius: 3px;
+            border: 1px solid transparent;
+            border-radius: 8px;
             background: transparent;
             color: #c8d7d3;
             font-family: "Avenir Next Condensed", "DIN Alternate", "PingFang SC", sans-serif;
@@ -2799,27 +2812,30 @@ def inject_css() -> None:
             text-align: left;
         }
         [data-testid="stSidebar"] [class*="st-key-sidebar_nav_"] button:hover {
-            border-color: rgba(192, 218, 210, 0.20);
-            background: rgba(255, 255, 255, 0.065);
+            border-color: rgba(214, 235, 229, 0.36);
+            background: rgba(255, 255, 255, 0.085);
             color: #ffffff;
-            box-shadow: inset 2px 0 0 #7fa89f;
-            transform: translateX(3px);
+            box-shadow: 0 7px 16px rgba(0, 0, 0, 0.10);
+            transform: translateX(4px) translateY(-1px);
         }
         [data-testid="stSidebar"] [class*="st-key-sidebar_nav_"] button[kind="primary"],
         [data-testid="stSidebar"] [class*="st-key-sidebar_nav_"]
             button[data-testid="stBaseButton-primary"] {
-            border-color: #c29357;
-            background: #d2a05e;
-            color: #102a28;
+            border: 1px solid rgba(255, 255, 255, 0.72);
+            border-radius: 8px;
+            background:
+                radial-gradient(circle at 15% 15%, rgba(255,255,255,0.20), transparent 42%),
+                linear-gradient(135deg, #0c6b62 0%, #173f4d 100%);
+            color: #ffffff;
             box-shadow:
-                inset 0 -2px 0 rgba(67, 42, 12, 0.12),
-                0 7px 16px rgba(0, 0, 0, 0.12);
-            transform: translateX(1px);
+                inset 0 0 0 1px rgba(255, 255, 255, 0.34),
+                0 9px 20px rgba(0, 0, 0, 0.20);
+            transform: translateX(3px);
             animation: nav-selected-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
         }
         [data-testid="stSidebar"] [class*="st-key-sidebar_nav_"]
             button[data-testid="stBaseButton-primary"] p {
-            color: #102a28 !important;
+            color: #ffffff !important;
         }
         [data-testid="stSidebar"] [data-testid="stExpander"] {
             margin-top: 0.75rem;
