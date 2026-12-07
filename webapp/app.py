@@ -272,6 +272,211 @@ def inject_css() -> None:
             font-size: 0.68rem;
             letter-spacing: 0.08em;
         }
+        .assessment-floating-toolbar {
+            position: sticky;
+            top: 0.55rem;
+            z-index: 20;
+            display: flex;
+            width: fit-content;
+            max-width: 100%;
+            margin: 0.9rem auto 1.15rem;
+            padding: 6px;
+            gap: 5px;
+            border: 1px solid rgba(173, 191, 186, 0.72);
+            border-radius: 999px;
+            background: rgba(250, 252, 250, 0.84);
+            box-shadow:
+                0 16px 36px rgba(23, 51, 71, 0.11),
+                inset 0 1px 0 rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(18px) saturate(145%);
+            -webkit-backdrop-filter: blur(18px) saturate(145%);
+        }
+        .assessment-tool {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 0.58rem;
+            min-width: 164px;
+            padding: 0.62rem 0.82rem;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            color: #647477;
+            background: transparent;
+            overflow: hidden;
+            cursor: default;
+            transform: translateZ(0);
+            transition:
+                transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                color 180ms ease,
+                background 180ms ease,
+                border-color 180ms ease,
+                box-shadow 220ms ease;
+        }
+        .assessment-tool::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(
+                112deg,
+                transparent 18%,
+                rgba(255, 255, 255, 0.82) 44%,
+                transparent 68%
+            );
+            transform: translateX(-130%);
+            transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+        }
+        .assessment-tool::after {
+            content: "";
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            left: 28px;
+            top: 50%;
+            border-radius: 50%;
+            background: rgba(21, 118, 101, 0.18);
+            transform: translate(-50%, -50%) scale(0);
+            opacity: 0;
+            pointer-events: none;
+        }
+        .assessment-tool:hover {
+            color: var(--ink);
+            background: rgba(255, 255, 255, 0.80);
+            border-color: rgba(153, 180, 173, 0.62);
+            transform: translateY(-3px) scale(1.035) rotate(-0.35deg);
+            box-shadow: 0 10px 22px rgba(24, 58, 66, 0.11);
+        }
+        .assessment-tool:hover::before {
+            transform: translateX(130%);
+        }
+        .assessment-tool:hover::after {
+            animation: assessment-ripple 560ms ease-out;
+        }
+        .assessment-tool.is-active {
+            color: #fffdf7;
+            border-color: rgba(9, 84, 75, 0.86);
+            background:
+                radial-gradient(circle at 16% 15%, rgba(255,255,255,0.20), transparent 38%),
+                linear-gradient(135deg, #0e7166, #173f4d);
+            box-shadow:
+                0 9px 22px rgba(14, 83, 77, 0.22),
+                inset 0 1px 0 rgba(255, 255, 255, 0.24);
+            animation: assessment-breathe 3.2s ease-in-out infinite;
+        }
+        .assessment-tool.is-done:not(.is-active) {
+            color: #285f57;
+            background: #eaf4f0;
+        }
+        .assessment-tool-index {
+            display: grid;
+            place-items: center;
+            width: 27px;
+            height: 27px;
+            flex: 0 0 27px;
+            border: 1px solid currentColor;
+            border-radius: 50%;
+            font-size: 0.65rem;
+            font-weight: 760;
+            letter-spacing: 0.03em;
+        }
+        .assessment-tool-copy {
+            display: grid;
+            line-height: 1.12;
+            text-align: left;
+        }
+        .assessment-tool-copy b {
+            font-size: 0.82rem;
+            font-weight: 720;
+        }
+        .assessment-tool-copy small {
+            margin-top: 0.18rem;
+            font-size: 0.58rem;
+            opacity: 0.70;
+            letter-spacing: 0.02em;
+        }
+        .st-key-assessment_readiness_panel {
+            position: sticky;
+            bottom: 0.9rem;
+            z-index: 12;
+            margin-top: 1rem;
+            padding: 0.9rem 1rem;
+            border: 1px solid rgba(168, 190, 183, 0.75);
+            border-radius: 8px;
+            background: rgba(251, 253, 251, 0.92);
+            box-shadow: 0 18px 45px rgba(25, 52, 64, 0.14);
+            backdrop-filter: blur(20px) saturate(140%);
+            -webkit-backdrop-filter: blur(20px) saturate(140%);
+        }
+        .st-key-assessment_readiness_panel .stButton > button {
+            position: relative;
+            overflow: hidden;
+        }
+        .st-key-assessment_readiness_panel .stButton > button::after {
+            content: "";
+            position: absolute;
+            inset: -40% auto -40% -35%;
+            width: 24%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.42), transparent);
+            transform: skewX(-18deg);
+            transition: left 520ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .st-key-assessment_readiness_panel .stButton > button:hover::after {
+            left: 118%;
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label {
+            transition:
+                transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                box-shadow 180ms ease,
+                background 180ms ease;
+        }
+        [class*="st-key-scale_item_"] [role="radiogroup"] label:hover {
+            transform: translateY(-1px) scale(1.012);
+            box-shadow: 0 6px 16px rgba(20, 52, 58, 0.08);
+        }
+        @keyframes assessment-breathe {
+            0%, 100% { box-shadow: 0 9px 22px rgba(14, 83, 77, 0.20); }
+            50% { box-shadow: 0 12px 30px rgba(14, 83, 77, 0.32); }
+        }
+        @keyframes assessment-ripple {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 0.52; }
+            100% { transform: translate(-50%, -50%) scale(9); opacity: 0; }
+        }
+        @media (max-width: 760px) {
+            .assessment-floating-toolbar {
+                width: 100%;
+                overflow-x: auto;
+                justify-content: flex-start;
+                border-radius: 8px;
+                scrollbar-width: none;
+            }
+            .assessment-floating-toolbar::-webkit-scrollbar {
+                display: none;
+            }
+            .assessment-tool {
+                min-width: 138px;
+                padding: 0.55rem 0.65rem;
+            }
+            .assessment-tool-copy small {
+                display: none;
+            }
+            .st-key-assessment_readiness_panel {
+                position: static;
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .assessment-tool,
+            .assessment-tool::before,
+            [class*="st-key-scale_item_"] [role="radiogroup"] label {
+                transition: none !important;
+            }
+            .assessment-tool.is-active,
+            .assessment-tool:hover::after {
+                animation: none !important;
+            }
+            .assessment-tool:hover {
+                transform: none;
+            }
+        }
         .panel-kicker {
             margin-bottom: 0.28rem;
         }
@@ -5763,6 +5968,47 @@ def render_assessment(api_key: str) -> None:
         """,
         unsafe_allow_html=True,
     )
+    has_dialogue_turn = any(
+        message.get("role") == "user"
+        for message in st.session_state.get("messages", [])
+    )
+    active_assessment_step = (
+        1
+        if assessment_stage == "setup"
+        else 3
+        if has_dialogue_turn
+        else 2
+    )
+    st.markdown(
+        f"""
+        <div class="assessment-floating-toolbar" role="progressbar"
+             aria-label="评估进度" aria-valuemin="1" aria-valuemax="3"
+             aria-valuenow="{active_assessment_step}">
+            <div class="assessment-tool {'is-active' if active_assessment_step == 1 else 'is-done'}">
+                <span class="assessment-tool-index">01</span>
+                <span class="assessment-tool-copy">
+                    <b>填写资料</b>
+                    <small>Profile & Scale</small>
+                </span>
+            </div>
+            <div class="assessment-tool {'is-active' if active_assessment_step == 2 else 'is-done' if active_assessment_step > 2 else ''}">
+                <span class="assessment-tool-index">02</span>
+                <span class="assessment-tool-copy">
+                    <b>对话访谈</b>
+                    <small>Contextual Interview</small>
+                </span>
+            </div>
+            <div class="assessment-tool {'is-active' if active_assessment_step == 3 else ''}">
+                <span class="assessment-tool-index">03</span>
+                <span class="assessment-tool-copy">
+                    <b>风险解释</b>
+                    <small>Evidence & Result</small>
+                </span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     if assessment_stage == "dialogue":
         st.markdown(
             """
@@ -5995,30 +6241,60 @@ def render_assessment(api_key: str) -> None:
                     st.session_state.profile_loaded_updated_at = created.get("updated_at")
                     st.rerun()
 
-    left, right = st.columns([0.40, 0.60], gap="large")
+    if assessment_stage == "setup":
+        left = st.container(key="assessment_input_panel")
+        right = st.container(key="assessment_readiness_panel")
+    else:
+        left, right = st.columns([0.40, 0.60], gap="large")
 
     with left:
         with st.expander("基本信息与共病", expanded=True):
-            age = st.slider("年龄", 60, 95, key="age")
-            gender_label = st.selectbox("性别", ["女", "男"], key="gender")
-            gender = "female" if gender_label == "女" else "male"
-            married_label = st.selectbox(
-                "婚姻状况", ["有伴侣", "独居 / 丧偶 / 离异"], key="marital"
-            )
-            married = married_label == "有伴侣"
-            comorbidity_count = st.slider("慢性病数量", 0, 8, key="comorbidity")
-            sleep_quality = st.select_slider(
-                "睡眠质量",
-                options=[1, 2, 3, 4],
-                format_func=lambda x: {1: "很好", 2: "较好", 3: "一般", 4: "较差"}[x],
-                key="sleep_quality",
-            )
-            self_health = st.select_slider(
-                "自评健康",
-                options=[1, 2, 3, 4, 5],
-                format_func=lambda x: {1: "很好", 2: "好", 3: "一般", 4: "较差", 5: "很差"}[x],
-                key="self_health",
-            )
+            basic_row_one = st.columns(3, gap="medium")
+            with basic_row_one[0]:
+                age = st.slider("年龄", 60, 95, key="age")
+            with basic_row_one[1]:
+                gender_label = st.selectbox("性别", ["女", "男"], key="gender")
+                gender = "female" if gender_label == "女" else "male"
+            with basic_row_one[2]:
+                married_label = st.selectbox(
+                    "婚姻状况",
+                    ["有伴侣", "独居 / 丧偶 / 离异"],
+                    key="marital",
+                )
+                married = married_label == "有伴侣"
+            basic_row_two = st.columns(3, gap="medium")
+            with basic_row_two[0]:
+                comorbidity_count = st.slider(
+                    "慢性病数量",
+                    0,
+                    8,
+                    key="comorbidity",
+                )
+            with basic_row_two[1]:
+                sleep_quality = st.select_slider(
+                    "睡眠质量",
+                    options=[1, 2, 3, 4],
+                    format_func=lambda x: {
+                        1: "很好",
+                        2: "较好",
+                        3: "一般",
+                        4: "较差",
+                    }[x],
+                    key="sleep_quality",
+                )
+            with basic_row_two[2]:
+                self_health = st.select_slider(
+                    "自评健康",
+                    options=[1, 2, 3, 4, 5],
+                    format_func=lambda x: {
+                        1: "很好",
+                        2: "好",
+                        3: "一般",
+                        4: "较差",
+                        5: "很差",
+                    }[x],
+                    key="self_health",
+                )
 
         with st.expander("量表作答", expanded=True):
             scale_options = ["cesd10", "phq9", "gds15", "hamd24"]
@@ -6048,7 +6324,7 @@ def render_assessment(api_key: str) -> None:
                 key=f"scale_answer_mode_v2_{scale_key}",
             )
             answers = []
-            cols = st.columns(1 if answer_mode == "buttons" else 2)
+            cols = st.columns(2, gap="medium")
             for i in range(item_n):
                 with cols[i % len(cols)]:
                     with st.container(
