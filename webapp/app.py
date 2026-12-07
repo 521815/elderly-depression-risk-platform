@@ -3402,6 +3402,115 @@ def inject_css() -> None:
                 font-size: 1.1rem;
             }
         }
+        .st-key-app_header {
+            position: sticky;
+            top: 0.35rem;
+            z-index: 80;
+            padding: 0.68rem 0.82rem 0.70rem;
+            margin-bottom: 0.45rem;
+            border-radius: 10px;
+        }
+        .st-key-app_header .app-header-title {
+            gap: 0.68rem;
+        }
+        .st-key-app_header .app-mark {
+            width: 39px;
+            height: 39px;
+        }
+        .st-key-app_header .app-name {
+            font-size: 1.18rem;
+        }
+        .st-key-app_header .app-sub {
+            font-size: 0.73rem;
+        }
+        .st-key-app_header .header-context {
+            width: 100%;
+            padding-inline: 0.5rem;
+        }
+        .st-key-app_header .header-context-page {
+            font-size: 1.08rem;
+        }
+        .st-key-app_header .header-ready {
+            padding-left: 0.75rem;
+            border-left: 1px solid #d2dfda;
+        }
+        .st-key-app_header div[data-testid="stPopover"] button {
+            min-width: 5.2rem;
+            height: 2.2rem;
+            padding-inline: 0.78rem;
+            border: 1px solid #aebfba;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.72);
+            transition:
+                transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                background 180ms ease,
+                color 180ms ease,
+                box-shadow 180ms ease;
+        }
+        .st-key-app_header div[data-testid="stPopover"] button:hover {
+            background: #173f4d;
+            color: #ffffff;
+            border-color: #173f4d;
+            transform: translateY(-2px) scale(1.025);
+            box-shadow: 0 8px 18px rgba(23, 63, 77, 0.18);
+        }
+        .assessment-hero {
+            padding: 0.35rem 0 0.5rem;
+            margin-bottom: 0.45rem;
+        }
+        .assessment-hero-grid {
+            grid-template-columns: minmax(0, 1.72fr) minmax(235px, 0.52fr);
+            gap: 1.25rem;
+        }
+        .assessment-title-row h2 {
+            font-size: clamp(2.05rem, 2.5vw, 2.75rem);
+        }
+        .assessment-hero-main > p {
+            margin-top: 0.35rem;
+            font-size: 0.82rem;
+        }
+        .assessment-evidence-panel {
+            padding: 0.62rem 0.72rem 0.58rem;
+            border-radius: 8px;
+        }
+        .evidence-panel-row {
+            padding: 0.36rem 0;
+        }
+        .evidence-panel-label {
+            margin-bottom: 0.16rem;
+        }
+        .assessment-steps {
+            margin-top: 0.48rem;
+        }
+        .assessment-steps span {
+            padding-block: 0.42rem;
+            font-size: 0.73rem;
+        }
+        .st-key-assessment_setup_panel
+            [data-testid="stVerticalBlockBorderWrapper"] {
+            padding: 0.72rem 0.88rem 0.60rem;
+        }
+        .setup-panel-head {
+            margin-bottom: 0.38rem;
+        }
+        .setup-panel-head strong {
+            font-size: 1.02rem;
+        }
+        .setup-panel-head span {
+            font-size: 0.67rem;
+        }
+        .assessment-setting-label {
+            color: #294b4d;
+            font-size: 0.80rem;
+            font-weight: 740;
+        }
+        .assessment-setting-copy {
+            min-height: 1.65rem;
+            margin: 0.12rem 0 0.34rem;
+            color: #6b7b7d;
+            font-size: 0.68rem;
+            line-height: 1.45;
+        }
         @media (prefers-reduced-motion: reduce) {
             .page-intro,
             .assessment-hero,
@@ -3736,7 +3845,7 @@ def render_header(
     with st.container(key="app_header"):
         if show_admin_menu:
             title_col, context_col, controls_col = st.columns(
-                [4.5, 4.5, 0.9],
+                [4.65, 3.95, 1.40],
                 vertical_alignment="center",
             )
         else:
@@ -6157,18 +6266,17 @@ def render_assessment(api_key: str) -> None:
             """
             <div class="setup-panel-head">
                 <strong>筛查设置</strong>
-                <span>先确定数据边界与交流方式，再开始本次评估。</span>
+                <span>确认数据边界、交流方式和保存策略后开始填写。</span>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        control_cols = st.columns([0.45, 0.55], gap="large")
+        control_cols = st.columns([0.30, 0.44, 0.26], gap="medium")
         with control_cols[0]:
             st.markdown(
                 """
-                <div class="panel-kicker">本地计算</div>
-                <div class="panel-title">数据边界</div>
-                <div class="panel-copy">默认本地处理；开启第三方增强时会先脱敏。</div>
+                <div class="assessment-setting-label">数据边界</div>
+                <div class="assessment-setting-copy">默认本地处理；第三方增强会先脱敏。</div>
                 """,
                 unsafe_allow_html=True,
             )
@@ -6191,9 +6299,8 @@ def render_assessment(api_key: str) -> None:
         with control_cols[1]:
             st.markdown(
                 """
-                <div class="panel-kicker">筛查路径</div>
-                <div class="panel-title">交流方式</div>
-                <div class="panel-copy">温情问询进入风险筛查；日常陪伴不生成结论。</div>
+                <div class="assessment-setting-label">交流方式</div>
+                <div class="assessment-setting-copy">温情问询进入筛查；日常陪伴不生成结论。</div>
                 """,
                 unsafe_allow_html=True,
             )
@@ -6218,23 +6325,26 @@ def render_assessment(api_key: str) -> None:
                 if mode == "interview"
                 else "当前：日常陪伴 · 不进入风险评分"
             )
-        st.markdown(
-            '<div class="assessment-setup-divider"></div>',
-            unsafe_allow_html=True,
-        )
-        storage_col, storage_note_col = st.columns(
-            [0.58, 0.42],
-            vertical_alignment="center",
-        )
-        with storage_col:
+
+        with control_cols[2]:
+            st.markdown(
+                """
+                <div class="assessment-setting-label">保存策略</div>
+                <div class="assessment-setting-copy">需要历史趋势时开启，仅保存在本机。</div>
+                """,
+                unsafe_allow_html=True,
+            )
             storage_consent = st.toggle(
                 "将本次评估保存到当前设备",
                 value=st.session_state.get("assessment_storage_consent", False),
                 key="assessment_storage_consent_toggle",
                 help="不勾选仍可查看和导出本次结果，但不会写入用户评估记录。",
             )
-        with storage_note_col:
-            st.caption("保存后可在用户记录中查看历史趋势；不保存不影响本次结果。")
+            st.caption(
+                "保存后写入用户记录；不保存不影响本次结果。"
+                if storage_consent
+                else "本次结果不会写入用户历史。"
+            )
         st.session_state.assessment_storage_consent = storage_consent
 
     if mode == "companion":
