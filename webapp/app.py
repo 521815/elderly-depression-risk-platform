@@ -273,20 +273,22 @@ def inject_css() -> None:
             letter-spacing: 0.08em;
         }
         .assessment-floating-toolbar {
-            position: sticky;
-            top: 0.55rem;
-            z-index: 20;
+            position: fixed;
+            right: 1rem;
+            top: 4.25rem;
+            z-index: 90;
             display: flex;
-            width: fit-content;
+            flex-direction: column;
+            width: 188px;
             max-width: 100%;
-            margin: 0.9rem auto 1.15rem;
+            margin: 0;
             padding: 6px;
             gap: 5px;
             border: 1px solid rgba(173, 191, 186, 0.72);
-            border-radius: 999px;
-            background: rgba(250, 252, 250, 0.84);
+            border-radius: 10px;
+            background: rgba(248, 251, 249, 0.88);
             box-shadow:
-                0 16px 36px rgba(23, 51, 71, 0.11),
+                0 20px 46px rgba(23, 51, 71, 0.16),
                 inset 0 1px 0 rgba(255, 255, 255, 0.92);
             backdrop-filter: blur(18px) saturate(145%);
             -webkit-backdrop-filter: blur(18px) saturate(145%);
@@ -296,8 +298,9 @@ def inject_css() -> None:
             display: flex;
             align-items: center;
             gap: 0.58rem;
-            min-width: 164px;
-            padding: 0.62rem 0.82rem;
+            min-width: 0;
+            width: 100%;
+            padding: 0.72rem 0.78rem;
             border: 1px solid transparent;
             border-radius: 8px;
             color: #647477;
@@ -343,8 +346,8 @@ def inject_css() -> None:
             color: var(--ink);
             background: rgba(255, 255, 255, 0.80);
             border-color: rgba(153, 180, 173, 0.62);
-            transform: translateY(-3px) scale(1.035) rotate(-0.35deg);
-            box-shadow: 0 10px 22px rgba(24, 58, 66, 0.11);
+            transform: translateX(-4px) translateY(-2px) scale(1.055) rotate(-0.45deg);
+            box-shadow: 0 14px 28px rgba(24, 58, 66, 0.18);
         }
         .assessment-tool:hover::before {
             transform: translateX(130%);
@@ -362,6 +365,9 @@ def inject_css() -> None:
                 0 9px 22px rgba(14, 83, 77, 0.22),
                 inset 0 1px 0 rgba(255, 255, 255, 0.24);
             animation: assessment-breathe 3.2s ease-in-out infinite;
+        }
+        .assessment-tool.is-active::before {
+            animation: assessment-sheen 4.8s ease-in-out infinite;
         }
         .assessment-tool.is-done:not(.is-active) {
             color: #285f57;
@@ -441,9 +447,19 @@ def inject_css() -> None:
             0% { transform: translate(-50%, -50%) scale(0); opacity: 0.52; }
             100% { transform: translate(-50%, -50%) scale(9); opacity: 0; }
         }
+        @keyframes assessment-sheen {
+            0%, 68% { transform: translateX(-130%); }
+            82%, 100% { transform: translateX(130%); }
+        }
         @media (max-width: 760px) {
             .assessment-floating-toolbar {
-                width: 100%;
+                position: fixed;
+                top: auto;
+                right: 0.75rem;
+                bottom: 0.75rem;
+                left: 0.75rem;
+                width: auto;
+                flex-direction: row;
                 overflow-x: auto;
                 justify-content: flex-start;
                 border-radius: 8px;
@@ -470,7 +486,8 @@ def inject_css() -> None:
                 transition: none !important;
             }
             .assessment-tool.is-active,
-            .assessment-tool:hover::after {
+            .assessment-tool:hover::after,
+            .assessment-tool.is-active::before {
                 animation: none !important;
             }
             .assessment-tool:hover {
@@ -6009,6 +6026,18 @@ def render_assessment(api_key: str) -> None:
         """,
         unsafe_allow_html=True,
     )
+    st.markdown(
+        """
+        <style>
+        @media (min-width: 1000px) {
+            .block-container {
+                padding-right: 14rem !important;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
     if assessment_stage == "dialogue":
         st.markdown(
             """
@@ -6324,34 +6353,43 @@ def render_assessment(api_key: str) -> None:
                 key=f"scale_answer_mode_v2_{scale_key}",
             )
             answers = []
-            cols = st.columns(2, gap="medium")
-            for i in range(item_n):
-                with cols[i % len(cols)]:
-                    with st.container(
-                        key=f"scale_item_{scale_key}_{i}",
-                    ):
-                        question_label = f"{i + 1}. {SCALE_ITEMS[scale_key][i]}"
-                        if answer_mode == "buttons":
-                            answers.append(
-                                st.radio(
-                                    question_label,
-                                    options=list(range(item_max + 1)),
-                                    index=None,
-                                    format_func=lambda value, labels=answer_labels: labels[value],
-                                    key=f"scale_choice_{scale_key}_{i}",
-                                    horizontal=True,
-                                )
+            for row_start in range(0, item_n, 2):
+                row_cols = st.columns(2, gap="medium")
+                for offset in range(2):
+                    i = row_start + offset
+                    if i >= item_n:
+                        break
+                    with row_cols[offset]:
+                        with st.container(
+                            key=f"scale_item_{scale_key}_{i}",
+                        ):
+                            question_label = (
+                                f"{i + 1}. {SCALE_ITEMS[scale_key][i]}"
                             )
-                        else:
-                            answers.append(
-                                st.slider(
-                                    question_label,
-                                    min_value=0,
-                                    max_value=item_max,
-                                    value=0,
-                                    key=f"scale_{scale_key}_{i}",
+                            if answer_mode == "buttons":
+                                answers.append(
+                                    st.radio(
+                                        question_label,
+                                        options=list(range(item_max + 1)),
+                                        index=None,
+                                        format_func=(
+                                            lambda value, labels=answer_labels:
+                                            labels[value]
+                                        ),
+                                        key=f"scale_choice_{scale_key}_{i}",
+                                        horizontal=True,
+                                    )
                                 )
-                            )
+                            else:
+                                answers.append(
+                                    st.slider(
+                                        question_label,
+                                        min_value=0,
+                                        max_value=item_max,
+                                        value=0,
+                                        key=f"scale_{scale_key}_{i}",
+                                    )
+                                )
             if scale_key == "cesd10":
                 st.caption("选项：0=没有或很少（<1天），1=有时（1-2天），2=经常（3-4天），3=大部分/所有时间（5-7天）。")
             elif scale_key == "phq9":
