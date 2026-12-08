@@ -5875,9 +5875,9 @@ def render_auth_gate() -> None:
                     </div>
                     <div class="auth-brand-message">
                         <div class="auth-stage-label">研究工作台</div>
-                        <h1>让评估、对话与风险线索保持连贯</h1>
+                        <h1>先完成评估<br>再开始对话</h1>
                         <p class="auth-brand-copy">
-                            从基线信息出发，带着上下文完成对话与结果复核。
+                            量表与背景信息会延续到后续对话和风险复核中。
                         </p>
                     </div>
                     <div class="auth-stage-rail" aria-label="工作流程">
