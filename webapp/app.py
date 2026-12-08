@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import base64
+import html
 import json
 import os
 import sys
@@ -5232,82 +5233,40 @@ def inject_auth_css() -> None:
         }
         .auth-stage-rail {
             display: grid;
-            gap: 7px;
+            gap: 0;
             margin-top: auto;
-            padding: 7px;
-            border: 1px solid rgba(204, 231, 224, 0.18);
-            border-radius: 12px;
-            background: rgba(5, 30, 29, 0.20);
-            box-shadow:
-                inset 0 1px 0 rgba(255, 255, 255, 0.07),
-                0 14px 28px rgba(4, 28, 28, 0.10);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
+            padding: 0;
+            border: 0;
+            border-top: 1px solid rgba(204, 231, 224, 0.18);
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+        }
+        .auth-stage-flow-label {
+            padding: 0.78rem 0 0.42rem;
+            color: #88afa8;
+            font-family: "SFMono-Regular", "Menlo", monospace;
+            font-size: 0.6rem;
+            font-weight: 720;
+            letter-spacing: 0.12em;
         }
         .auth-stage-item {
-            position: relative;
             display: flex;
             align-items: center;
-            gap: 0.82rem;
             min-width: 0;
-            padding: 0.88rem 0.92rem;
-            overflow: hidden;
-            border: 1px solid transparent;
-            border-radius: 9px;
+            padding: 0.72rem 0;
+            border: 0;
+            border-bottom: 1px solid rgba(204, 231, 224, 0.12);
+            border-radius: 0;
             color: #c9dcd7;
-            background: rgba(255, 255, 255, 0.035);
-            transform: translateZ(0);
-            transition:
-                transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                border-color 180ms ease,
-                background 180ms ease,
-                box-shadow 220ms ease;
+            background: transparent;
+            transform: none;
+            transition: none;
         }
-        .auth-stage-item::before {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(
-                112deg,
-                transparent 16%,
-                rgba(255, 255, 255, 0.23) 46%,
-                transparent 72%
-            );
-            transform: translateX(-130%);
-            transition: transform 540ms cubic-bezier(0.22, 1, 0.36, 1);
-            pointer-events: none;
-        }
-        .auth-stage-item:hover {
-            border-color: rgba(201, 228, 221, 0.30);
-            background: rgba(255, 255, 255, 0.085);
-            transform: translateX(3px) translateY(-1px);
-            box-shadow: 0 10px 20px rgba(4, 26, 26, 0.17);
-        }
-        .auth-stage-item:hover::before {
-            transform: translateX(130%);
-        }
-        .auth-stage-item.is-active {
-            border-color: rgba(255, 255, 255, 0.76);
-            color: #ffffff;
-            background:
-                radial-gradient(circle at 14% 16%, rgba(255, 255, 255, 0.19), transparent 40%),
-                linear-gradient(135deg, #0e7166 0%, #173f4d 100%);
-            box-shadow:
-                inset 0 0 0 1px rgba(255, 255, 255, 0.13),
-                0 10px 24px rgba(4, 27, 31, 0.24);
-            animation: auth-stage-breathe 4.8s ease-in-out infinite;
-        }
-        .auth-stage-index {
-            display: grid;
-            place-items: center;
-            width: 32px;
-            height: 32px;
-            flex: 0 0 32px;
-            border: 1px solid currentColor;
-            border-radius: 50%;
-            font-family: "SFMono-Regular", "Menlo", monospace;
-            font-size: 0.59rem;
-            font-weight: 760;
+        .auth-stage-item:last-child {
+            border-bottom: 0;
         }
         .auth-stage-copy {
             display: grid;
@@ -5318,6 +5277,16 @@ def inject_auth_css() -> None:
             color: inherit;
             font-size: 0.88rem;
             font-weight: 720;
+        }
+        .auth-stage-copy b::before {
+            content: "";
+            display: inline-block;
+            width: 5px;
+            height: 5px;
+            margin-right: 0.55rem;
+            border-radius: 50%;
+            background: #d4aa66;
+            vertical-align: 0.12em;
         }
         .auth-stage-copy small {
             margin-top: 0.2rem;
@@ -5542,6 +5511,32 @@ def inject_auth_css() -> None:
             background: transparent;
             color: #183336;
         }
+        .auth-captcha-field {
+            display: grid;
+            gap: 0.36rem;
+        }
+        .auth-captcha-field-label {
+            color: #354f52;
+            font-size: 0.79rem;
+            font-weight: 690;
+            line-height: 1.2;
+        }
+        .auth-captcha-question {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            min-height: 3.05rem;
+            padding: 0.72rem 0.88rem;
+            border: 1px solid #cbded9;
+            border-left: 3px solid #c79a55;
+            border-radius: 9px;
+            color: #344e50;
+            background: #f1f7f4;
+            font-size: 0.86rem;
+            font-weight: 680;
+            font-variant-numeric: tabular-nums;
+            box-sizing: border-box;
+        }
         .st-key-auth_panel [data-testid="stAlert"] {
             display: flex;
             align-items: center;
@@ -5697,18 +5692,6 @@ def inject_auth_css() -> None:
                 transform: translateY(0);
             }
         }
-        @keyframes auth-stage-breathe {
-            0%, 100% {
-                box-shadow:
-                    inset 0 0 0 1px rgba(255, 255, 255, 0.13),
-                    0 9px 22px rgba(4, 27, 31, 0.22);
-            }
-            50% {
-                box-shadow:
-                    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
-                    0 13px 28px rgba(4, 27, 31, 0.30);
-            }
-        }
         @media (max-width: 900px) {
             .block-container {
                 min-height: 100vh;
@@ -5744,29 +5727,16 @@ def inject_auth_css() -> None:
                 font-size: clamp(2rem, 8vw, 2.7rem);
             }
             .auth-stage-rail {
-                grid-template-columns: repeat(3, minmax(0, 1fr));
                 margin-top: 1.15rem;
             }
             .auth-stage-item {
-                gap: 0.42rem;
-                padding: 0.58rem;
-            }
-            .auth-stage-item:hover {
-                transform: translateY(-2px);
-            }
-            .auth-stage-index {
-                width: 24px;
-                height: 24px;
-                flex-basis: 24px;
+                padding: 0.64rem 0;
             }
             .auth-stage-copy {
                 line-height: 1.2;
             }
             .auth-stage-copy b {
-                font-size: 0.75rem;
-            }
-            .auth-stage-copy small {
-                display: none;
+                font-size: 0.8rem;
             }
             .st-key-auth_panel {
                 min-height: auto;
@@ -5810,12 +5780,9 @@ def inject_auth_css() -> None:
         }
         @media (prefers-reduced-motion: reduce) {
             .auth-brand-card,
-            .st-key-auth_panel,
-            .auth-stage-item.is-active {
+            .st-key-auth_panel {
                 animation: none !important;
             }
-            .auth-stage-item,
-            .auth-stage-item::before,
             .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"],
             .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"]::before,
             .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="input"],
@@ -5824,7 +5791,6 @@ def inject_auth_css() -> None:
             .st-key-auth_panel .stButton > button {
                 transition: none !important;
             }
-            .auth-stage-item:hover,
             .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"]:hover,
             .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="input"]:hover,
             .st-key-auth_panel div[data-testid="stSelectbox"] div[data-baseweb="select"] > div:hover,
@@ -5915,22 +5881,20 @@ def render_auth_gate() -> None:
                         </p>
                     </div>
                     <div class="auth-stage-rail" aria-label="工作流程">
-                        <div class="auth-stage-item is-active">
-                            <span class="auth-stage-index">01</span>
+                        <div class="auth-stage-flow-label">评估流程</div>
+                        <div class="auth-stage-item">
                             <span class="auth-stage-copy">
                                 <b>基线评估</b>
                                 <small>背景信息与量表</small>
                             </span>
                         </div>
                         <div class="auth-stage-item">
-                            <span class="auth-stage-index">02</span>
                             <span class="auth-stage-copy">
                                 <b>情境对话</b>
                                 <small>延续评估上下文</small>
                             </span>
                         </div>
                         <div class="auth-stage-item">
-                            <span class="auth-stage-index">03</span>
                             <span class="auth-stage-copy">
                                 <b>风险复核</b>
                                 <small>线索与结果归档</small>
@@ -5974,12 +5938,22 @@ def render_auth_gate() -> None:
                     password = st.text_input("密码", type="password", key="login_password")
                     challenge = _auth_challenge("login_challenge")
                     challenge_col, answer_col = st.columns(
-                        [1.08, 0.92],
+                        [1, 1],
                         vertical_alignment="bottom",
                     )
                     with challenge_col:
                         if challenge:
-                            st.info(f"人机验证：{challenge['question']}")
+                            st.markdown(
+                                f"""
+                                <div class="auth-captcha-field">
+                                    <div class="auth-captcha-field-label">人机验证</div>
+                                    <div class="auth-captcha-question">
+                                        {html.escape(str(challenge["question"]))}
+                                    </div>
+                                </div>
+                                """,
+                                unsafe_allow_html=True,
+                            )
                         else:
                             st.error("无法连接后端获取人机验证，请确认桌面版后端已启动。")
                     with answer_col:
@@ -6024,7 +5998,17 @@ def render_auth_gate() -> None:
                     )
                     reg_challenge = _auth_challenge("register_challenge")
                     if reg_challenge:
-                        st.info(f"人机验证：{reg_challenge['question']}")
+                        st.markdown(
+                            f"""
+                            <div class="auth-captcha-field">
+                                <div class="auth-captcha-field-label">人机验证</div>
+                                <div class="auth-captcha-question">
+                                    {html.escape(str(reg_challenge["question"]))}
+                                </div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
                     else:
                         st.error("无法连接后端获取人机验证，请确认桌面版后端已启动。")
                     reg_answer = st.text_input("请输入计算结果", key="register_answer")
