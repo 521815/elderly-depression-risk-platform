@@ -5511,6 +5511,47 @@ def inject_auth_css() -> None:
             background: transparent;
             color: #183336;
         }
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > button {
+            align-self: center;
+            width: 30px;
+            height: 30px;
+            flex: 0 0 30px;
+            margin-right: 4px;
+            padding: 0;
+            border: 0;
+            border-radius: 8px;
+            color: #6f8180;
+            background: transparent;
+            opacity: 0.68;
+            transition:
+                color 170ms ease,
+                background 170ms ease,
+                opacity 170ms ease,
+                transform 170ms ease;
+        }
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > button svg {
+            width: 16px;
+            height: 16px;
+        }
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > button:hover {
+            color: #234f4c;
+            background: #eaf3f0;
+            opacity: 1;
+            transform: scale(1.04);
+        }
+        .auth-captcha-labels {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.68rem;
+            margin: 0 0 -0.28rem;
+            color: #354f52;
+            font-size: 0.79rem;
+            font-weight: 690;
+            line-height: 1.2;
+        }
+        .st-key-auth_panel [data-testid="stColumn"]:has(.auth-captcha-question) [data-testid="stMarkdown"] {
+            margin: 0;
+        }
         .auth-captcha-field {
             display: grid;
             gap: 0.36rem;
@@ -5536,6 +5577,7 @@ def inject_auth_css() -> None:
             font-weight: 680;
             font-variant-numeric: tabular-nums;
             box-sizing: border-box;
+            margin: 0;
         }
         .st-key-auth_panel [data-testid="stAlert"] {
             display: flex;
@@ -5937,19 +5979,24 @@ def render_auth_gate() -> None:
                     username = st.text_input("用户名", key="login_username")
                     password = st.text_input("密码", type="password", key="login_password")
                     challenge = _auth_challenge("login_challenge")
+                    st.markdown(
+                        """
+                        <div class="auth-captcha-labels">
+                            <span>人机验证</span>
+                            <span>计算结果</span>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
                     challenge_col, answer_col = st.columns(
                         [1, 1],
-                        vertical_alignment="bottom",
                     )
                     with challenge_col:
                         if challenge:
                             st.markdown(
                                 f"""
-                                <div class="auth-captcha-field">
-                                    <div class="auth-captcha-field-label">人机验证</div>
-                                    <div class="auth-captcha-question">
-                                        {html.escape(str(challenge["question"]))}
-                                    </div>
+                                <div class="auth-captcha-question">
+                                    {html.escape(str(challenge["question"]))}
                                 </div>
                                 """,
                                 unsafe_allow_html=True,
@@ -5957,7 +6004,11 @@ def render_auth_gate() -> None:
                         else:
                             st.error("无法连接后端获取人机验证，请确认桌面版后端已启动。")
                     with answer_col:
-                        answer = st.text_input("计算结果", key="login_answer")
+                        answer = st.text_input(
+                            "计算结果",
+                            key="login_answer",
+                            label_visibility="collapsed",
+                        )
                     submitted = st.form_submit_button(
                         "登录",
                         width="stretch",
