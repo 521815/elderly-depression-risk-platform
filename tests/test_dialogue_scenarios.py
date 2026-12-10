@@ -927,6 +927,32 @@ class DialogueScenarioTests(unittest.TestCase):
             "孩子",
         )
 
+    def test_recurrent_late_sleep_ends_with_a_next_step_question(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-recurrent-late-sleep-guidance"
+
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": "最近我想调整作息但是总是睡不着得比较晚才能睡着",
+                }
+            ],
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("晚睡晚起", reply)
+        self.assertIn("几点起床", reply)
+        self.assertEqual(reply.count("？"), 1)
+        self.assertEqual(
+            agent.snapshot(
+                {"mode": "interview"},
+                session_id=session,
+            )["topic"],
+            "sleep",
+        )
+
     def test_general_psychological_questions_are_not_routed_to_screening(self):
         cases = [
             ("为什么家长老说别人家的孩子比我好？", ["比较", "委屈"], "睡眠"),

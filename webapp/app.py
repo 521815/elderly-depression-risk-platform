@@ -4372,6 +4372,7 @@ def reset_conversation() -> None:
     ]
     st.session_state.session_id = f"webapp-{uuid.uuid4().hex}"
     st.session_state.agent_cues = []
+    st.session_state.agent_topic = ""
     st.session_state.safety_alert = False
     st.session_state.agent_engine = "local"
     st.session_state.agent_llm_error = None
@@ -4394,6 +4395,7 @@ def reset_conversation() -> None:
     st.session_state.agent_support_preference = ""
     st.session_state.agent_general_medical_title = ""
     st.session_state.agent_medical_sources = []
+    st.session_state.pop("interview_pending_input", None)
 
 
 def reset_companion_conversation() -> None:
@@ -6701,6 +6703,7 @@ def store_companion_response(agent_response: dict) -> None:
 
 def store_interview_response(agent_response: dict) -> None:
     st.session_state.agent_cues = agent_response.get("risk_cues", [])
+    st.session_state.agent_topic = agent_response.get("topic", "")
     st.session_state.safety_alert = agent_response.get("safety_alert", False)
     st.session_state.agent_engine = agent_response.get("engine", "local")
     st.session_state.agent_llm_error = agent_response.get("llm_error")
@@ -6750,6 +6753,66 @@ def store_interview_response(agent_response: dict) -> None:
     st.session_state.agent_medical_sources = agent_response.get(
         "medical_sources", []
     )
+
+
+INTERVIEW_QUICK_REPLIES = {
+    "sleep": [
+        ("我通常凌晨后才睡", "我通常要到凌晨以后才睡。"),
+        ("起床时间不太固定", "我的起床时间不太固定。"),
+        ("我想先固定起床时间", "我想先试着固定起床时间。"),
+    ],
+    "mood": [
+        ("这种感受持续一阵了", "这种难受的感受已经持续一阵子了。"),
+        ("已经影响日常生活", "最近这种心情已经影响到日常生活了。"),
+        ("我想先说说原因", "我想先说说最近让我难受的原因。"),
+    ],
+    "interest": [
+        ("以前喜欢的事变少了", "以前喜欢做的事，现在明显做得少了。"),
+        ("最近提不起劲", "最近很多事情都提不起劲。"),
+        ("我想慢慢说", "我想慢慢说说最近的变化。"),
+    ],
+    "somatic": [
+        ("身体一直不舒服", "最近身体一直不太舒服。"),
+        ("已经影响做事", "这种不舒服已经影响我日常做事了。"),
+        ("我想说说具体部位", "我想具体说说哪里最不舒服。"),
+    ],
+    "social": [
+        ("最近很少和人说话", "最近很少有机会和别人说话。"),
+        ("有时会觉得孤单", "一个人待着时，有时会觉得孤单。"),
+        ("我想说说和家人的情况", "我想说说最近和家人的相处。"),
+    ],
+}
+
+INTERVIEW_DEFAULT_QUICK_REPLIES = [
+    ("补充发生多久了", "这种情况大概持续一段时间了。"),
+    ("说说对生活的影响", "这件事已经对日常生活有些影响。"),
+    ("我想换个话题", "我想先换个话题。"),
+]
+
+
+def render_interview_quick_replies() -> None:
+    messages = st.session_state.get("messages") or []
+    if not messages or messages[-1].get("role") != "assistant":
+        return
+    if st.session_state.get("safety_alert"):
+        return
+    topic = str(st.session_state.get("agent_topic") or "")
+    suggestions = INTERVIEW_QUICK_REPLIES.get(
+        topic,
+        INTERVIEW_DEFAULT_QUICK_REPLIES,
+    )
+    st.caption("一时不知道怎么接，可以点一句继续，也可以直接自己说。")
+    columns = st.columns(len(suggestions))
+    message_index = len(messages)
+    for index, (label, text) in enumerate(suggestions):
+        with columns[index]:
+            if st.button(
+                label,
+                key=f"interview_quick_reply_{message_index}_{index}",
+                width="stretch",
+            ):
+                st.session_state.interview_pending_input = text
+                st.rerun()
 
 
 def render_companion_chat(api_key: str) -> None:
@@ -7682,6 +7745,8 @@ def render_assessment(api_key: str) -> None:
                 with st.chat_message(msg["role"]):
                     st.markdown(msg["text"])
 
+        render_interview_quick_replies()
+
         conversation_md = conversation_export_markdown(
             st.session_state.messages,
             "interview",
@@ -7710,7 +7775,11 @@ def render_assessment(api_key: str) -> None:
             key="export_interview_chat",
         )
 
-        user_input = st.chat_input("回答访谈问题，或自由描述近况")
+        typed_input = st.chat_input("回答访谈问题，或自由描述近况")
+        user_input = typed_input or st.session_state.pop(
+            "interview_pending_input",
+            None,
+        )
         if user_input:
             st.session_state.messages.append({"role": "user", "text": user_input})
             agent_context = {

@@ -144,6 +144,7 @@ def build_strategy_response(strategy: str) -> str | None:
         "late_recurrent": (
             "如果晚睡晚起经常出现，就算总时长够，作息也会越来越难稳定。"
             "可以先固定每天起床时间，白天午睡不超过半小时，再逐步提前上床。"
+            "您觉得早上几点起床比较容易坚持？"
         ),
         "late_acute": (
             "偶尔因为看电影或别的事情晚睡一次，很常见。"
