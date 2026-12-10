@@ -5511,6 +5511,11 @@ def inject_auth_css() -> None:
             background: transparent;
             color: #183336;
         }
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > input:focus,
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > input:focus-visible {
+            outline: none !important;
+            box-shadow: none !important;
+        }
         .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > button {
             align-self: center;
             width: 30px;
@@ -5519,13 +5524,13 @@ def inject_auth_css() -> None:
             margin-right: 4px;
             padding: 0;
             border: 0;
-            border-radius: 8px;
+            border-radius: 0;
             color: #6f8180;
             background: transparent;
             opacity: 0.52;
+            box-shadow: none;
             transition:
                 color 170ms ease,
-                background 170ms ease,
                 opacity 170ms ease,
                 transform 170ms ease;
         }
@@ -5539,9 +5544,16 @@ def inject_auth_css() -> None:
         }
         .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > button:hover {
             color: #234f4c;
-            background: #eaf3f0;
-            opacity: 1;
-            transform: scale(1.04);
+            background: transparent;
+            opacity: 0.82;
+            transform: none;
+        }
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > button:focus,
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > button:focus-visible {
+            outline: none !important;
+            border: 0 !important;
+            background: transparent !important;
+            box-shadow: none !important;
         }
         .auth-captcha-labels {
             display: grid;
