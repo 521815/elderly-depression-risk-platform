@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import base64
-import html
 import json
 import os
 import sys
@@ -5555,81 +5554,12 @@ def inject_auth_css() -> None:
             background: transparent !important;
             box-shadow: none !important;
         }
-        .auth-captcha-labels {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 0.68rem;
-            margin: 0 0 -0.28rem;
-            color: #354f52;
-            font-size: 0.79rem;
-            font-weight: 690;
-            line-height: 1.2;
-        }
-        .st-key-auth_panel [data-testid="stColumn"]:has(.auth-captcha-question) [data-testid="stMarkdown"] {
-            margin: 0;
-        }
-        .st-key-auth_panel [data-testid="stColumn"]:has(.auth-captcha-question),
-        .st-key-auth_panel
-            [data-testid="stColumn"]:has(.auth-captcha-question)
-            > [data-testid="stVerticalBlock"] {
-            min-height: 3.4rem !important;
-            height: auto !important;
-            overflow: visible !important;
-        }
-        .st-key-auth_panel
-            [data-testid="stColumn"]:has(.auth-captcha-question)
-            [data-testid="stElementContainer"],
-        .st-key-auth_panel
-            [data-testid="stColumn"]:has(.auth-captcha-question)
-            [data-testid="stMarkdown"] {
-            min-height: 3.4rem !important;
-            height: auto !important;
-            overflow: visible !important;
-        }
-        .auth-captcha-field {
-            display: grid;
-            gap: 0.36rem;
-        }
-        .auth-captcha-field-label {
-            color: #354f52;
-            font-size: 0.79rem;
-            font-weight: 690;
-            line-height: 1.2;
-        }
-        .auth-captcha-question {
-            display: flex;
-            align-items: center;
-            width: 100%;
-            min-height: 3.4rem;
-            height: auto;
-            padding: 0.8rem 0.88rem;
-            border: 1px solid #cbded9;
-            border-left: 3px solid #c79a55;
-            border-radius: 9px;
+        .st-key-login_answer [data-testid="stWidgetLabel"] p,
+        .st-key-register_answer [data-testid="stWidgetLabel"] p {
             color: #344e50;
-            background: #f1f7f4;
-            font-size: 0.86rem;
-            font-weight: 680;
-            font-variant-numeric: tabular-nums;
-            box-sizing: border-box;
-            margin: 0;
-            line-height: 1.4;
-            overflow: visible;
-            overflow-wrap: anywhere;
-        }
-        .st-key-auth_panel
-            [data-testid="stHorizontalBlock"]:has(.auth-captcha-question)
-            [data-testid="stTextInputRootElement"],
-        .st-key-auth_panel
-            [data-testid="stHorizontalBlock"]:has(.auth-captcha-question)
-            div[data-baseweb="input"] {
-            min-height: 3.4rem !important;
-            height: auto !important;
-        }
-        .st-key-auth_panel
-            [data-testid="stHorizontalBlock"]:has(.auth-captcha-question)
-            input {
-            min-height: 3.3rem !important;
+            font-size: 0.83rem;
+            font-weight: 690;
+            line-height: 1.45;
         }
         .st-key-auth_panel [data-testid="InputInstructions"] {
             display: none !important;
@@ -5842,19 +5772,6 @@ def inject_auth_css() -> None:
             .auth-access-board {
                 margin-top: 1.2rem;
             }
-            .st-key-auth_panel
-                div[data-testid="stHorizontalBlock"]:has(.auth-captcha-question) {
-                display: flex !important;
-                flex-direction: row !important;
-                gap: 0.68rem !important;
-            }
-            .st-key-auth_panel
-                div[data-testid="stHorizontalBlock"]:has(.auth-captcha-question)
-                > [data-testid="stColumn"] {
-                width: auto !important;
-                min-width: 0 !important;
-                flex: 1 1 0 !important;
-            }
         }
         @media (max-width: 560px) {
             .auth-brand-lockup {
@@ -5880,15 +5797,6 @@ def inject_auth_css() -> None:
             }
             .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"] p {
                 font-size: 0.78rem;
-            }
-            .auth-captcha-labels,
-            .st-key-auth_panel
-                div[data-testid="stHorizontalBlock"]:has(.auth-captcha-question) {
-                gap: 0.55rem !important;
-            }
-            .auth-captcha-question {
-                padding-inline: 0.72rem;
-                font-size: 0.8rem;
             }
             .auth-access-item {
                 padding: 0.72rem 0.55rem;
@@ -6056,36 +5964,15 @@ def render_auth_gate() -> None:
                     username = st.text_input("用户名", key="login_username")
                     password = st.text_input("密码", type="password", key="login_password")
                     challenge = _auth_challenge("login_challenge")
-                    st.markdown(
-                        """
-                        <div class="auth-captcha-labels">
-                            <span>人机验证</span>
-                            <span>计算结果</span>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                    challenge_col, answer_col = st.columns(
-                        [1, 1],
-                    )
-                    with challenge_col:
-                        if challenge:
-                            st.markdown(
-                                f"""
-                                <div class="auth-captcha-question">
-                                    {html.escape(str(challenge["question"]))}
-                                </div>
-                                """,
-                                unsafe_allow_html=True,
-                            )
-                        else:
-                            st.error("无法连接后端获取人机验证，请确认桌面版后端已启动。")
-                    with answer_col:
+                    answer = ""
+                    if challenge:
                         answer = st.text_input(
-                            "计算结果",
+                            f"人机验证：{challenge['question']}",
                             key="login_answer",
-                            label_visibility="collapsed",
+                            placeholder="填写计算结果",
                         )
+                    else:
+                        st.error("无法连接后端获取人机验证，请确认桌面版后端已启动。")
                     submitted = st.form_submit_button(
                         "登录",
                         width="stretch",
@@ -6125,21 +6012,15 @@ def render_auth_gate() -> None:
                         "确认密码", type="password", key="register_confirm_password"
                     )
                     reg_challenge = _auth_challenge("register_challenge")
+                    reg_answer = ""
                     if reg_challenge:
-                        st.markdown(
-                            f"""
-                            <div class="auth-captcha-field">
-                                <div class="auth-captcha-field-label">人机验证</div>
-                                <div class="auth-captcha-question">
-                                    {html.escape(str(reg_challenge["question"]))}
-                                </div>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
+                        reg_answer = st.text_input(
+                            f"人机验证：{reg_challenge['question']}",
+                            key="register_answer",
+                            placeholder="填写计算结果",
                         )
                     else:
                         st.error("无法连接后端获取人机验证，请确认桌面版后端已启动。")
-                    reg_answer = st.text_input("请输入计算结果", key="register_answer")
                     st.markdown("**密保问题**")
                     security_questions = []
                     security_answers = []
