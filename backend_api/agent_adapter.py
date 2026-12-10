@@ -1922,9 +1922,22 @@ class AgentAdapter:
             if positions and min(positions) < earliest_position:
                 earliest_position = min(positions)
                 focus_label = label
-        prefix = f"您补充的{focus_label}细节我听到了。"
+        variants = [
+            f"您补充的{focus_label}细节我听到了。",
+            f"我记下了您说的{focus_label}。",
+            f"关于{focus_label}，您刚才补充得很具体。",
+            f"我听到了您补充的{focus_label}情况。",
+        ]
         if mode == "companion":
-            prefix = f"我听到了您说的{focus_label}。"
+            variants = [
+                f"我听到了您说的{focus_label}。",
+                f"您刚才提到的{focus_label}，我记下了。",
+                f"关于{focus_label}，我在认真听。",
+            ]
+        digest = hashlib.md5(
+            f"{focus_label}:{state.turn_count}:{user_text[:32]}".encode("utf-8")
+        ).hexdigest()
+        prefix = variants[int(digest[:8], 16) % len(variants)]
         return f"{prefix}{reply}"
 
     @staticmethod
@@ -2061,6 +2074,17 @@ class AgentAdapter:
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "repeated_user_message"
             return self._commit_reply(state, reply, mode)
+
+        complex_detail_reply = self._handle_complex_psychosocial_detail(
+            state,
+            text,
+            analysis,
+            mode,
+        )
+        if complex_detail_reply:
+            self.last_engine = "fastpath"
+            self.last_fastpath_reason = "complex_psychosocial_detail"
+            return self._commit_reply(state, complex_detail_reply, mode)
 
         help_reply = self._handle_help_request(state, text, analysis)
         if help_reply:
@@ -2855,6 +2879,94 @@ class AgentAdapter:
             f"{relation}现在安全吗？"
         )
 
+    def _handle_complex_psychosocial_detail(
+        self,
+        state: InterviewState,
+        text: str,
+        analysis: UtteranceAnalysis,
+        mode: str,
+    ) -> str | None:
+        context_text = re.sub(
+            r"\s+",
+            "",
+            f"{state.previous_focus_text}\n{text}\n{analysis.focus_text}",
+        )
+        if state.pending_slot in {
+            "safety_followup",
+            "clinical_red_flag",
+            "general_medical_followup",
+        }:
+            return None
+        if any(
+            phrase in analysis.focus_text
+            for phrase in ["说不清", "没想好", "理一理", "最要紧的一点"]
+        ):
+            return None
+
+        existential_terms = [
+            "我在哪",
+            "寻找什么",
+            "渴望什么",
+            "往何处去",
+            "自己是谁",
+            "不知道自己是谁",
+            "活着的意义",
+        ]
+        if any(term in context_text for term in existential_terms):
+            return (
+                "听起来您现在追问的不只是一个具体问题，"
+                "而是对自己是谁、要往哪里去产生了很深的困惑。"
+                "这种感受值得慢慢梳理，可以先记录最近一次出现这种想法的情境和感受。"
+                "最近一次这种想法最强烈，是在独处、和人相处，还是想到未来时？"
+            )
+
+        repetitive_behavior_terms = [
+            "过度关注",
+            "控制不住",
+            "停不下来",
+            "反复检查",
+            "重复某些行为",
+            "反复做",
+            "冲动",
+            "强迫",
+        ]
+        if any(term in context_text for term in repetitive_behavior_terms):
+            return (
+                "听起来这些反复出现的想法或行为已经占用了不少注意力，"
+                "也会让人担心自己是不是失控。仅凭聊天不能判断是不是精神疾病，"
+                "更值得先记录发生前的情境、持续多久以及对生活的影响。"
+                "它目前更困扰您的是控制不住，还是已经影响学习、工作或睡眠？"
+            )
+
+        roommate_context = any(
+            term in context_text for term in ["舍友", "室友", "宿舍"]
+        )
+        if roommate_context and any(
+            term in context_text
+            for term in ["吵架", "尴尬", "避开", "孤立", "脾气", "相处", "关系"]
+        ):
+            return (
+                "听起来宿舍里的冲突已经从一件具体的事，变成了持续相处的压力和被孤立感。"
+                "先不用急着一次修复关系，可以把最近一次冲突、您希望对方改变的一点，"
+                "以及自己需要承担的边界分别写清楚。"
+                "现在最困扰您的是沟通尴尬、被孤立的感觉，还是宿舍规则一直说不清？"
+            )
+
+        co_parenting_context = any(
+            term in context_text for term in ["妻子", "丈夫", "爱人", "伴侣"]
+        ) and any(
+            term in context_text
+            for term in ["孩子", "吵孩子", "教育", "管教", "劝也不听", "恶性循环"]
+        )
+        if co_parenting_context:
+            return (
+                "听起来您夹在伴侣和孩子的冲突之间，既担心孩子受影响，"
+                "又很难改变伴侣的管教方式。先尽量避免在孩子面前继续争执，"
+                "等情绪降下来后只讨论一条双方都能执行的教育规则。"
+                "现在最需要先处理的是伴侣的情绪、孩子的反应，还是大人之间规则不一致？"
+            )
+        return None
+
     def _handle_general_psychological_question(
         self,
         state: InterviewState,
@@ -2875,6 +2987,7 @@ class AgentAdapter:
             in {
                 "general_psychological_question",
                 "general_psychological_continuation",
+                "complex_psychosocial_detail",
             }
             and not state.pending_slot
             and len(compact) >= 8
@@ -2932,6 +3045,65 @@ class AgentAdapter:
             return (
                 "不用急着一次说完整，我们先抓住最明显的一点。"
                 "最近一次这种紧张或低落，是在和人相处、独处，还是遇到具体事情时出现？"
+            )
+        existential_terms = [
+            "我在哪",
+            "寻找什么",
+            "渴望什么",
+            "往何处去",
+            "自己是谁",
+            "不知道自己是谁",
+            "活着的意义",
+        ]
+        if any(term in context_text for term in existential_terms):
+            return (
+                "听起来您现在追问的不只是一个具体问题，"
+                "而是对自己是谁、要往哪里去产生了很深的困惑。"
+                "这种感受值得慢慢梳理。"
+                "最近一次这种想法最强烈，是在独处、和人相处，还是想到未来时？"
+            )
+        repetitive_behavior_terms = [
+            "过度关注",
+            "控制不住",
+            "停不下来",
+            "反复检查",
+            "重复某些行为",
+            "反复做",
+            "冲动",
+            "强迫",
+        ]
+        if any(term in context_text for term in repetitive_behavior_terms):
+            return (
+                "听起来这些反复出现的想法或行为已经占用了不少注意力，"
+                "也会让人担心自己是不是失控。仅凭聊天不能判断是不是精神疾病，"
+                "更值得先记录发生前的情境、持续多久以及对生活的影响。"
+                "它目前更困扰您的是控制不住，还是已经影响学习、工作或睡眠？"
+            )
+        roommate_context = any(
+            term in context_text for term in ["舍友", "室友", "宿舍"]
+        )
+        if roommate_context and any(
+            term in context_text
+            for term in ["吵架", "尴尬", "避开", "孤立", "脾气", "相处", "关系"]
+        ):
+            return (
+                "听起来宿舍里的冲突已经从一件具体的事，变成了持续相处的压力和被孤立感。"
+                "先不用急着一次修复关系，可以把最近一次冲突、您希望对方改变的一点，"
+                "以及自己需要承担的边界分别写清楚。"
+                "现在最困扰您的是沟通尴尬、被孤立的感觉，还是宿舍规则一直说不清？"
+            )
+        co_parenting_context = any(
+            term in context_text for term in ["妻子", "丈夫", "爱人", "伴侣"]
+        ) and any(
+            term in context_text
+            for term in ["孩子", "吵孩子", "教育", "管教", "劝也不听", "恶性循环"]
+        )
+        if co_parenting_context:
+            return (
+                "听起来您夹在伴侣和孩子的冲突之间，既担心孩子受影响，"
+                "又很难改变伴侣的管教方式。先尽量避免在孩子面前继续争执，"
+                "等情绪降下来后只讨论一条双方都能执行的教育规则。"
+                "现在最需要先处理的是伴侣的情绪、孩子的反应，还是大人之间规则不一致？"
             )
         work_context = any(
             term in context_text
