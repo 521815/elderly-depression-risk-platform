@@ -957,6 +957,45 @@ class DialogueScenarioTests(unittest.TestCase):
             "sleep",
         )
 
+    def test_explicit_sleep_overrides_general_psychological_continuation(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-general-to-sleep-switch"
+        state = agent._session(session, {"mode": "interview"})
+        state.turn_count = 2
+        state.last_route = "general_psychological_question"
+        state.previous_focus_text = "最近心里总是不踏实，这件事让我有压力"
+        state.current_topic = "interest"
+        state.last_reply = (
+            "听起来您不是随便问问，这件事背后应该有真实的压力和困扰。"
+            "这件事目前最影响您的是情绪、关系，还是日常状态？"
+        )
+
+        reply = agent.chat(
+            [
+                {
+                    "role": "user",
+                    "text": "最近心里总是不踏实，这件事让我有压力",
+                },
+                {"role": "assistant", "text": state.last_reply},
+                {
+                    "role": "user",
+                    "text": "影响不大，主要就是晚上睡得晚",
+                },
+            ],
+            {"mode": "interview"},
+            session_id=session,
+        )
+
+        self.assertIn("几点睡", reply)
+        self.assertNotIn("喜欢的事", reply)
+        self.assertEqual(
+            agent.snapshot(
+                {"mode": "interview"},
+                session_id=session,
+            )["topic"],
+            "sleep",
+        )
+
     def test_clinical_agenda_prioritizes_profile_risks(self):
         agenda = build_clinical_agenda(
             {

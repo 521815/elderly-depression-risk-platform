@@ -2509,8 +2509,15 @@ class AgentAdapter:
                 for marker in ["影响", "吃饭", "睡觉", "出门", "做事", "家务"]
             ):
                 return
+        elif state.pending_slot == "help_triage":
+            explicit_topic_redirect = (
+                analysis.focus_reason
+                in {"contrast_marker", "explicit_correction"}
+                and bool(AgentAdapter._mentioned_topics(focus))
+            )
+            if not explicit_topic_redirect:
+                return
         elif state.pending_slot in {
-            "help_triage",
             "safety_followup",
             "support_preference",
             "alliance_repair",
@@ -2724,6 +2731,11 @@ class AgentAdapter:
             and len(compact) >= 8
             and not _third_party_risk_relation(text)
             and not has_any_unnegated_keyword(compact, SAFETY_WORDS)
+            and not (
+                analysis.focus_reason
+                in {"contrast_marker", "explicit_correction"}
+                and AgentAdapter._mentioned_topics(compact)
+            )
         )
         if (
             not _is_general_psychological_question(text, analysis)
