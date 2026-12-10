@@ -29,6 +29,8 @@ output/AppIcon.iconset/*
 !output/AppIcon.iconset/*.png
 !output/dialogue_intent_model.pkl
 !output/dialogue_intent_report.json
+!output/dialogue_intent_external_report.json
+!output/psydt_style_profile.json
 !output/dialogue_response_policy.pkl
 !output/dialogue_response_policy_report.json
 

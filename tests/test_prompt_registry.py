@@ -98,6 +98,7 @@ class PromptRegistryTests(unittest.TestCase):
         self.assertIn("## 本轮可核对状态", system_prompt)
         self.assertIn("当前主题：睡眠与精力", system_prompt)
         self.assertIn("本轮真正焦点", system_prompt)
+        self.assertIn("SoulChat2.0 / PsyDT", system_prompt)
 
 
 if __name__ == "__main__":

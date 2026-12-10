@@ -6238,6 +6238,23 @@ class AgentAdapter:
                         f"{assessment.get('focus_label')}。"
                         "从具体生活场景继续了解，不要机械复述分数。"
                     )
+            try:
+                from elderly_depression.external_dialogue import (
+                    load_psydt_style_profile,
+                )
+
+                style_profile = load_psydt_style_profile()
+                if style_profile.get("turns"):
+                    context_lines.append(
+                        "- SoulChat2.0 / PsyDT 咨询风格统计："
+                        f"约 {float(style_profile.get('question_rate', 0)):.0%} 的回复"
+                        "以问题推进，"
+                        f"{float(style_profile.get('reflection_rate', 0)):.0%} 先做情绪反映，"
+                        f"平均回复 {float(style_profile.get('mean_reply_chars', 0)):.0f} 字。"
+                        "只参考承接、反映和单问句节奏，不照抄外部对话内容。"
+                    )
+            except Exception:
+                pass
             if cloud_memory:
                 memory_text = "；".join(
                     f"{key}：{value}" for key, value in cloud_memory.items()

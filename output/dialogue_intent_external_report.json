@@ -1,0 +1,101 @@
+{
+  "model_path": "/Users/yellowich/Desktop/大创/老年抑郁风险预测大模型/output/dialogue_intent_model_external.pkl",
+  "modes": {
+    "interview": {
+      "samples": 19955,
+      "train_samples": 15986,
+      "test_samples": 3969,
+      "labels": 15,
+      "accuracy": 0.7893675988914084,
+      "macro_f1": 0.49454094896190753,
+      "validation_strategy": "grouped_seed_holdout",
+      "threshold_analysis": {
+        "0.4": {
+          "coverage": 0.6059460821365583,
+          "accuracy": 0.9363825363825364
+        },
+        "0.5": {
+          "coverage": 0.5001259763164525,
+          "accuracy": 0.9536523929471032
+        },
+        "0.55": {
+          "coverage": 0.4477198286722096,
+          "accuracy": 0.9572312886888014
+        },
+        "0.6": {
+          "coverage": 0.3847316704459562,
+          "accuracy": 0.9567779960707269
+        },
+        "0.7": {
+          "coverage": 0.291257243638196,
+          "accuracy": 0.9558823529411765
+        }
+      },
+      "label_distribution": {
+        "somatic": 4190,
+        "safety": 3278,
+        "mood": 3211,
+        "social": 2552,
+        "negative_cognition": 1846,
+        "cognition": 1704,
+        "interest": 1346,
+        "sleep": 1156,
+        "medication": 96,
+        "medical_history": 96,
+        "function": 96,
+        "falls": 96,
+        "diet": 96,
+        "sensory": 96,
+        "care_support": 96
+      }
+    },
+    "companion": {
+      "samples": 1520,
+      "train_samples": 1216,
+      "test_samples": 304,
+      "labels": 15,
+      "accuracy": 0.3190789473684211,
+      "macro_f1": 0.26462920126315903,
+      "validation_strategy": "grouped_seed_holdout",
+      "threshold_analysis": {
+        "0.4": {
+          "coverage": 0.07236842105263158,
+          "accuracy": 0.8636363636363636
+        },
+        "0.5": {
+          "coverage": 0.019736842105263157,
+          "accuracy": 0.8333333333333334
+        },
+        "0.55": {
+          "coverage": 0.006578947368421052,
+          "accuracy": 1.0
+        },
+        "0.6": {
+          "coverage": 0.006578947368421052,
+          "accuracy": 1.0
+        },
+        "0.7": {
+          "coverage": 0.003289473684210526,
+          "accuracy": 1.0
+        }
+      },
+      "label_distribution": {
+        "health": 144,
+        "negative_event": 128,
+        "greeting": 96,
+        "weather": 96,
+        "food": 96,
+        "family": 96,
+        "hobby": 96,
+        "memory": 96,
+        "positive_event": 96,
+        "loneliness": 96,
+        "festival": 96,
+        "pet": 96,
+        "media": 96,
+        "neighbor": 96,
+        "farewell": 96
+      }
+    }
+  }
+}
