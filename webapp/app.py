@@ -6815,21 +6815,26 @@ INTERVIEW_DEFAULT_QUICK_REPLIES = [
     ("我想换个话题", "我想先换个话题。"),
 ]
 
+INTERVIEW_SAFETY_QUICK_REPLIES = [
+    ("我现在是安全的", "我现在是安全的。"),
+    ("身边有人陪着", "现在我身边有人陪着。"),
+    ("我需要马上帮助", "我现在需要马上联系专业人员或急救。"),
+]
+
 
 def render_interview_quick_replies() -> None:
     messages = st.session_state.get("messages") or []
-    if not messages or messages[-1].get("role") != "assistant":
-        return
-    if st.session_state.get("safety_alert"):
-        return
     topic = str(st.session_state.get("agent_topic") or "")
-    if "？" not in str(messages[-1].get("text") or ""):
-        return
-    suggestions = list(INTERVIEW_QUICK_REPLIES.get(
-        topic,
-        INTERVIEW_DEFAULT_QUICK_REPLIES,
-    ))
-    suggestions.append(("换个话题", "我想换个话题。"))
+    if st.session_state.get("safety_alert"):
+        suggestions = list(INTERVIEW_SAFETY_QUICK_REPLIES)
+    else:
+        suggestions = list(
+            INTERVIEW_QUICK_REPLIES.get(
+                topic,
+                INTERVIEW_DEFAULT_QUICK_REPLIES,
+            )
+        )
+        suggestions.append(("换个话题", "我想换个话题。"))
     st.caption("快捷回答会随当前访谈重点更新，也可以直接在下方输入自己的想法。")
     columns = st.columns(len(suggestions))
     message_index = len(messages)
