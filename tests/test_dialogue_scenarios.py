@@ -1,6 +1,10 @@
 import unittest
 
-from backend_api.agent_adapter import AgentAdapter, _third_party_risk_relation
+from backend_api.agent_adapter import (
+    AgentAdapter,
+    _third_party_risk_relation,
+    build_clinical_agenda,
+)
 
 
 class DialogueScenarioTests(unittest.TestCase):
@@ -952,6 +956,43 @@ class DialogueScenarioTests(unittest.TestCase):
             )["topic"],
             "sleep",
         )
+
+    def test_clinical_agenda_prioritizes_profile_risks(self):
+        agenda = build_clinical_agenda(
+            {
+                "age": 82,
+                "married": False,
+                "comorbidity_count": 4,
+                "sleep_quality": 4,
+                "self_rated_health": 4,
+                "scale_level": "moderate",
+                "focus_topic": "mood",
+            }
+        )
+
+        self.assertEqual(agenda[0], "mood")
+        self.assertEqual(agenda[1], "interest")
+        self.assertLess(agenda.index("interest"), agenda.index("sleep"))
+        self.assertLess(agenda.index("sleep"), agenda.index("somatic"))
+        self.assertLess(agenda.index("social"), agenda.index("cognition"))
+
+    def test_switch_topic_advances_agenda_and_records_skip(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-switch-topic-agenda"
+
+        reply = agent.chat(
+            [{"role": "user", "text": "我想换个话题。"}],
+            {"mode": "interview", "focus_topic": "mood"},
+            session_id=session,
+        )
+        snapshot = agent.snapshot(
+            {"mode": "interview", "focus_topic": "mood"},
+            session_id=session,
+        )
+
+        self.assertIn("换个方向", reply)
+        self.assertIn("mood", snapshot["skipped_topics"])
+        self.assertNotEqual(snapshot["topic"], "mood")
 
     def test_general_psychological_questions_are_not_routed_to_screening(self):
         cases = [

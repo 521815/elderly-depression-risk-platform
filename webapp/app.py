@@ -4378,6 +4378,7 @@ def reset_conversation() -> None:
     st.session_state.agent_llm_error = None
     st.session_state.agent_memory = {}
     st.session_state.agent_covered_topics = []
+    st.session_state.agent_skipped_topics = []
     st.session_state.agent_memory_summary = ""
     st.session_state.agent_latency_ms = 0
     st.session_state.agent_reason = ""
@@ -4395,8 +4396,8 @@ def reset_conversation() -> None:
     st.session_state.agent_support_preference = ""
     st.session_state.agent_general_medical_title = ""
     st.session_state.agent_medical_sources = []
+    st.session_state.agent_clinical_agenda = []
     st.session_state.pop("interview_pending_input", None)
-    st.session_state.interview_quick_reply_topics_shown = set()
 
 
 def reset_companion_conversation() -> None:
@@ -6720,6 +6721,7 @@ def store_interview_response(agent_response: dict) -> None:
     st.session_state.agent_clinical_alert = agent_response.get("clinical_alert")
     st.session_state.agent_scale_evidence = agent_response.get("scale_evidence", [])
     st.session_state.agent_covered_topics = agent_response.get("covered_topics", [])
+    st.session_state.agent_skipped_topics = agent_response.get("skipped_topics", [])
     st.session_state.agent_focus = agent_response.get("focus", "")
     st.session_state.agent_positive_context = agent_response.get(
         "positive_context", ""
@@ -6754,6 +6756,9 @@ def store_interview_response(agent_response: dict) -> None:
     st.session_state.agent_medical_sources = agent_response.get(
         "medical_sources", []
     )
+    st.session_state.agent_clinical_agenda = agent_response.get(
+        "clinical_agenda", []
+    )
 
 
 INTERVIEW_QUICK_REPLIES = {
@@ -6782,6 +6787,16 @@ INTERVIEW_QUICK_REPLIES = {
         ("有时会觉得孤单", "一个人待着时，有时会觉得孤单。"),
         ("我想说说和家人的情况", "我想说说最近和家人的相处。"),
     ],
+    "cognition": [
+        ("最近确实容易忘事", "最近确实比以前更容易忘事。"),
+        ("注意力不太集中", "最近做事时注意力不太集中。"),
+        ("已经影响日常做事", "这些变化已经影响我平时做事了。"),
+    ],
+    "negative_cognition": [
+        ("有时觉得自己没用", "有时会觉得自己成了负担。"),
+        ("最近常觉得没盼头", "最近常觉得生活没什么盼头。"),
+        ("我想说说具体想法", "我想具体说说最近这些想法。"),
+    ],
 }
 
 INTERVIEW_DEFAULT_QUICK_REPLIES = [
@@ -6798,21 +6813,14 @@ def render_interview_quick_replies() -> None:
     if st.session_state.get("safety_alert"):
         return
     topic = str(st.session_state.get("agent_topic") or "")
-    topic_key = topic or "general"
-    shown_topics = set(
-        st.session_state.get("interview_quick_reply_topics_shown") or set()
-    )
-    if topic_key in shown_topics:
-        return
     if "？" not in str(messages[-1].get("text") or ""):
         return
-    shown_topics.add(topic_key)
-    st.session_state.interview_quick_reply_topics_shown = shown_topics
-    suggestions = INTERVIEW_QUICK_REPLIES.get(
+    suggestions = list(INTERVIEW_QUICK_REPLIES.get(
         topic,
         INTERVIEW_DEFAULT_QUICK_REPLIES,
-    )
-    st.caption("这些只是接话示例；没有合适选项时，直接在下方写自己的想法。")
+    ))
+    suggestions.append(("换个话题", "我想换个话题。"))
+    st.caption("快捷回答会随当前访谈重点更新，也可以直接在下方输入自己的想法。")
     columns = st.columns(len(suggestions))
     message_index = len(messages)
     for index, (label, text) in enumerate(suggestions):
@@ -7842,6 +7850,7 @@ def render_assessment(api_key: str) -> None:
         with st.expander("本轮对话记忆", expanded=False):
             memory = st.session_state.get("agent_memory") or {}
             covered = st.session_state.get("agent_covered_topics") or []
+            skipped = st.session_state.get("agent_skipped_topics") or []
             if memory:
                 for key, value in memory.items():
                     st.markdown(f"- **{key}**：{value}")
@@ -7849,6 +7858,8 @@ def render_assessment(api_key: str) -> None:
                 st.caption("还没有记录到姓名、年龄、居住地或爱好等信息。")
             if covered:
                 st.caption("已覆盖主题：" + "、".join(str(item) for item in covered))
+            if skipped:
+                st.caption("已跳过主题：" + "、".join(str(item) for item in skipped))
             if st.session_state.get("agent_memory_summary"):
                 st.caption(f"早前摘要：{st.session_state.agent_memory_summary}")
             if st.session_state.get("agent_focus"):

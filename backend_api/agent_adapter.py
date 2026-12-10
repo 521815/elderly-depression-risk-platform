@@ -916,6 +916,77 @@ TOPICS: list[Topic] = [
 ]
 
 VALID_TOPIC_KEYS = {topic.key for topic in TOPICS}
+CORE_CLINICAL_TOPICS = [
+    "mood",
+    "interest",
+    "sleep",
+    "somatic",
+    "cognition",
+    "social",
+    "negative_cognition",
+]
+
+
+def build_clinical_agenda(context: dict[str, Any] | None = None) -> list[str]:
+    """Order interview topics from measured risk and baseline vulnerability."""
+
+    context = context or {}
+    if not any(
+        context.get(key) not in (None, "")
+        for key in [
+            "age",
+            "married",
+            "comorbidity_count",
+            "sleep_quality",
+            "self_rated_health",
+            "scale_level",
+            "focus_topic",
+        ]
+    ):
+        return [topic.key for topic in TOPICS]
+    priority: list[str] = []
+    focus_topic = str(context.get("focus_topic") or "")
+    scale_level = str(context.get("scale_level") or "")
+    try:
+        sleep_quality = int(context.get("sleep_quality") or 0)
+    except (TypeError, ValueError):
+        sleep_quality = 0
+    try:
+        comorbidity_count = int(context.get("comorbidity_count") or 0)
+    except (TypeError, ValueError):
+        comorbidity_count = 0
+    try:
+        self_rated_health = int(context.get("self_rated_health") or 0)
+    except (TypeError, ValueError):
+        self_rated_health = 0
+    try:
+        age = int(context.get("age") or 0)
+    except (TypeError, ValueError):
+        age = 0
+    married = context.get("married")
+
+    if scale_level in {"moderately_severe", "severe"}:
+        priority.append("negative_cognition")
+    if focus_topic in VALID_TOPIC_KEYS:
+        priority.append(focus_topic)
+    if focus_topic == "mood":
+        priority.append("interest")
+    elif focus_topic == "interest":
+        priority.append("mood")
+    if sleep_quality >= 4:
+        priority.append("sleep")
+    if comorbidity_count >= 3 or self_rated_health >= 4:
+        priority.extend(["somatic", "mood"])
+    if married is False or age >= 80:
+        priority.append("social")
+
+    ordered: list[str] = []
+    for topic in priority + CORE_CLINICAL_TOPICS:
+        if topic in VALID_TOPIC_KEYS and topic not in ordered:
+            ordered.append(topic)
+    return ordered
+
+
 INTENT_FASTPATH_THRESHOLD = 0.55
 TOPIC_PRIORITY = [
     "safety",
@@ -1012,6 +1083,7 @@ COMPANION_SAFETY_REPLY = (
 @dataclass
 class InterviewState:
     covered: set[str] = field(default_factory=set)
+    skipped_topics: set[str] = field(default_factory=set)
     current_topic: str = "sleep"
     attempts: dict[str, int] = field(default_factory=dict)
     risk_cues: list[str] = field(default_factory=list)
@@ -1055,6 +1127,7 @@ class InterviewState:
     last_user_signature: str = ""
     last_route: str = ""
     assessment_context: dict[str, Any] = field(default_factory=dict)
+    clinical_agenda: list[str] = field(default_factory=list)
 
 
 CHINESE_CLOCK_NUMBERS = {
@@ -1525,6 +1598,8 @@ class AgentAdapter:
             value = context.get(field_name)
             if value is not None and value != "":
                 state.assessment_context[field_name] = value
+        if not state.clinical_agenda:
+            state.clinical_agenda = build_clinical_agenda(state.assessment_context)
         focus_topic = str(context.get("focus_topic") or "")
         if state.turn_count == 0 and focus_topic in VALID_TOPIC_KEYS:
             state.current_topic = focus_topic
@@ -2275,12 +2350,27 @@ class AgentAdapter:
             return "听起来今天状态不错。有没有什么让您觉得舒服的小事？"
         return None
 
-    @staticmethod
     def _handle_soft_conversation_boundary(
+        self,
         state: InterviewState,
         text: str,
     ) -> str | None:
         compact = re.sub(r"\s+", "", text)
+        if any(
+            phrase in compact
+            for phrase in ["换个话题", "换一个话题", "聊点别的"]
+        ):
+            if state.current_topic:
+                state.skipped_topics.add(state.current_topic)
+            state.pending_slot = None
+            state.pending_topic = None
+            next_topic = self._next_uncovered(
+                state,
+                after=state.current_topic,
+            )
+            if next_topic:
+                return f"好，我们换个方向。{self._ask_topic(state, next_topic)}"
+            return self._screening_complete_reply()
         if not any(
             phrase in compact
             for phrase in ["不想说", "不想聊", "先不说", "别问这个"]
@@ -2480,6 +2570,11 @@ class AgentAdapter:
         text: str,
     ) -> str | None:
         compact = re.sub(r"\s+", "", text)
+        if any(
+            phrase in compact
+            for phrase in ["换个话题", "换一个话题", "聊点别的"]
+        ):
+            return None
         if not any(phrase in compact for phrase in BOT_DISSATISFACTION_PHRASES):
             return None
         state.alliance_repair_count += 1
@@ -5058,8 +5153,17 @@ class AgentAdapter:
             return "您现在感觉安全吗？有没有可以马上联系到的家人或医生？"
         if state.llm_next_question and not (context or {}).get("mode") == "companion":
             return state.llm_next_question
-        for topic in TOPICS:
-            if topic.key not in state.covered:
+        topic_map = {topic.key: topic for topic in TOPICS}
+        order = list(state.clinical_agenda or CORE_CLINICAL_TOPICS)
+        order.extend(topic.key for topic in TOPICS if topic.key not in order)
+        for key in order:
+            topic = topic_map.get(key)
+            if topic is None:
+                continue
+            if (
+                topic.key not in state.covered
+                and topic.key not in state.skipped_topics
+            ):
                 if state.attempts.get(topic.key, 0) < len(topic.followups):
                     return topic.followups[state.attempts.get(topic.key, 0)]
                 return topic.opening
@@ -5094,6 +5198,7 @@ class AgentAdapter:
             "mode": (context or {}).get("mode", "interview"),
             "topic": state.current_topic,
             "covered_topics": sorted(state.covered),
+            "skipped_topics": sorted(state.skipped_topics),
             "risk_cues": list(state.risk_cues),
             "cue_confidence": dict(state.cue_confidence),
             "next_question": state.llm_next_question,
@@ -5104,6 +5209,7 @@ class AgentAdapter:
             "last_prompt_version": self.last_prompt_version,
             "memory": dict(state.user_facts),
             "assessment_context": dict(state.assessment_context),
+            "clinical_agenda": list(state.clinical_agenda),
             "memory_summary": state.memory_summary,
             "latency_ms": self.last_latency_ms,
             "fastpath_reason": self.last_fastpath_reason,
@@ -6019,13 +6125,20 @@ class AgentAdapter:
 
     @staticmethod
     def _next_uncovered(state: InterviewState, after: str | None = None) -> Topic | None:
-        if after:
-            start = next((i for i, t in enumerate(TOPICS) if t.key == after), -1) + 1
-            ordered = TOPICS[start:] + TOPICS[:start]
-            candidates = [t for t in ordered if t.key not in state.covered]
-        else:
-            candidates = [t for t in TOPICS if t.key not in state.covered]
-        return candidates[0] if candidates else None
+        topic_map = {topic.key: topic for topic in TOPICS}
+        order = list(state.clinical_agenda or CORE_CLINICAL_TOPICS)
+        order.extend(topic.key for topic in TOPICS if topic.key not in order)
+        if after and after in order:
+            start = order.index(after) + 1
+            order = order[start:] + order[:start]
+        for key in order:
+            if (
+                key not in state.covered
+                and key not in state.skipped_topics
+                and key in topic_map
+            ):
+                return topic_map[key]
+        return None
 
     @staticmethod
     def _reflection(text: str, topic: str = "", turn_count: int = 0) -> str:
