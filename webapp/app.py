@@ -4396,6 +4396,7 @@ def reset_conversation() -> None:
     st.session_state.agent_general_medical_title = ""
     st.session_state.agent_medical_sources = []
     st.session_state.pop("interview_pending_input", None)
+    st.session_state.interview_quick_reply_topics_shown = set()
 
 
 def reset_companion_conversation() -> None:
@@ -6797,11 +6798,21 @@ def render_interview_quick_replies() -> None:
     if st.session_state.get("safety_alert"):
         return
     topic = str(st.session_state.get("agent_topic") or "")
+    topic_key = topic or "general"
+    shown_topics = set(
+        st.session_state.get("interview_quick_reply_topics_shown") or set()
+    )
+    if topic_key in shown_topics:
+        return
+    if "？" not in str(messages[-1].get("text") or ""):
+        return
+    shown_topics.add(topic_key)
+    st.session_state.interview_quick_reply_topics_shown = shown_topics
     suggestions = INTERVIEW_QUICK_REPLIES.get(
         topic,
         INTERVIEW_DEFAULT_QUICK_REPLIES,
     )
-    st.caption("一时不知道怎么接，可以点一句继续，也可以直接自己说。")
+    st.caption("这些只是接话示例；没有合适选项时，直接在下方写自己的想法。")
     columns = st.columns(len(suggestions))
     message_index = len(messages)
     for index, (label, text) in enumerate(suggestions):
@@ -7775,7 +7786,7 @@ def render_assessment(api_key: str) -> None:
             key="export_interview_chat",
         )
 
-        typed_input = st.chat_input("回答访谈问题，或自由描述近况")
+        typed_input = st.chat_input("回答上面的问题，或直接写下自己的想法")
         user_input = typed_input or st.session_state.pop(
             "interview_pending_input",
             None,
