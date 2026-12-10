@@ -5522,7 +5522,7 @@ def inject_auth_css() -> None:
             border-radius: 8px;
             color: #6f8180;
             background: transparent;
-            opacity: 0.68;
+            opacity: 0.52;
             transition:
                 color 170ms ease,
                 background 170ms ease,
@@ -5532,6 +5532,10 @@ def inject_auth_css() -> None:
         .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > button svg {
             width: 16px;
             height: 16px;
+        }
+        .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="input"]:focus-within div[data-baseweb="base-input"] > button {
+            opacity: 0.38;
+            transform: none;
         }
         .st-key-auth_panel div[data-testid="stTextInput"] div[data-baseweb="base-input"] > button:hover {
             color: #234f4c;
@@ -5551,6 +5555,12 @@ def inject_auth_css() -> None:
         }
         .st-key-auth_panel [data-testid="stColumn"]:has(.auth-captcha-question) [data-testid="stMarkdown"] {
             margin: 0;
+        }
+        .st-key-auth_panel [data-testid="stColumn"]:has(.auth-captcha-question),
+        .st-key-auth_panel
+            [data-testid="stColumn"]:has(.auth-captcha-question)
+            > [data-testid="stVerticalBlock"] {
+            min-height: 3.05rem !important;
         }
         .auth-captcha-field {
             display: grid;
@@ -5578,6 +5588,12 @@ def inject_auth_css() -> None:
             font-variant-numeric: tabular-nums;
             box-sizing: border-box;
             margin: 0;
+            line-height: 1.4;
+            overflow: visible;
+            overflow-wrap: anywhere;
+        }
+        .st-key-auth_panel [data-testid="InputInstructions"] {
+            display: none !important;
         }
         .st-key-auth_panel [data-testid="stAlert"] {
             display: flex;
@@ -5787,6 +5803,19 @@ def inject_auth_css() -> None:
             .auth-access-board {
                 margin-top: 1.2rem;
             }
+            .st-key-auth_panel
+                div[data-testid="stHorizontalBlock"]:has(.auth-captcha-question) {
+                display: flex !important;
+                flex-direction: row !important;
+                gap: 0.68rem !important;
+            }
+            .st-key-auth_panel
+                div[data-testid="stHorizontalBlock"]:has(.auth-captcha-question)
+                > [data-testid="stColumn"] {
+                width: auto !important;
+                min-width: 0 !important;
+                flex: 1 1 0 !important;
+            }
         }
         @media (max-width: 560px) {
             .auth-brand-lockup {
@@ -5812,6 +5841,15 @@ def inject_auth_css() -> None:
             }
             .st-key-auth_panel [data-testid="stTabs"] button[data-baseweb="tab"] p {
                 font-size: 0.78rem;
+            }
+            .auth-captcha-labels,
+            .st-key-auth_panel
+                div[data-testid="stHorizontalBlock"]:has(.auth-captcha-question) {
+                gap: 0.55rem !important;
+            }
+            .auth-captcha-question {
+                padding-inline: 0.72rem;
+                font-size: 0.8rem;
             }
             .auth-access-item {
                 padding: 0.72rem 0.55rem;
