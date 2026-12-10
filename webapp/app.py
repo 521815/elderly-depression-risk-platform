@@ -2291,6 +2291,14 @@ def inject_css() -> None:
             border-color: #cbd9d4;
             background: #fbfcfb;
         }
+        .st-key-interview_chat_panel [data-testid="stVerticalBlockBorderWrapper"],
+        .st-key-companion_chat_panel [data-testid="stVerticalBlockBorderWrapper"] {
+            padding: 0.9rem 1rem 0.75rem;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+        }
         div[data-testid="stMetric"] {
             min-height: 86px;
             height: auto;
@@ -6856,7 +6864,6 @@ def render_companion_chat(api_key: str) -> None:
 
     chat_box = st.container(
         key="companion_chat_panel",
-        border=True,
         height=420,
     )
     with chat_box:
@@ -7758,7 +7765,6 @@ def render_assessment(api_key: str) -> None:
 
         chat_box = st.container(
             key="interview_chat_panel",
-            border=True,
             height=340,
         )
         with chat_box:
