@@ -5572,7 +5572,19 @@ def inject_auth_css() -> None:
         .st-key-auth_panel
             [data-testid="stColumn"]:has(.auth-captcha-question)
             > [data-testid="stVerticalBlock"] {
-            min-height: 3.05rem !important;
+            min-height: 3.4rem !important;
+            height: auto !important;
+            overflow: visible !important;
+        }
+        .st-key-auth_panel
+            [data-testid="stColumn"]:has(.auth-captcha-question)
+            [data-testid="stElementContainer"],
+        .st-key-auth_panel
+            [data-testid="stColumn"]:has(.auth-captcha-question)
+            [data-testid="stMarkdown"] {
+            min-height: 3.4rem !important;
+            height: auto !important;
+            overflow: visible !important;
         }
         .auth-captcha-field {
             display: grid;
@@ -5588,8 +5600,9 @@ def inject_auth_css() -> None:
             display: flex;
             align-items: center;
             width: 100%;
-            min-height: 3.05rem;
-            padding: 0.72rem 0.88rem;
+            min-height: 3.4rem;
+            height: auto;
+            padding: 0.8rem 0.88rem;
             border: 1px solid #cbded9;
             border-left: 3px solid #c79a55;
             border-radius: 9px;
@@ -5603,6 +5616,20 @@ def inject_auth_css() -> None:
             line-height: 1.4;
             overflow: visible;
             overflow-wrap: anywhere;
+        }
+        .st-key-auth_panel
+            [data-testid="stHorizontalBlock"]:has(.auth-captcha-question)
+            [data-testid="stTextInputRootElement"],
+        .st-key-auth_panel
+            [data-testid="stHorizontalBlock"]:has(.auth-captcha-question)
+            div[data-baseweb="input"] {
+            min-height: 3.4rem !important;
+            height: auto !important;
+        }
+        .st-key-auth_panel
+            [data-testid="stHorizontalBlock"]:has(.auth-captcha-question)
+            input {
+            min-height: 3.3rem !important;
         }
         .st-key-auth_panel [data-testid="InputInstructions"] {
             display: none !important;
