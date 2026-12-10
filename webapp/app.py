@@ -3456,7 +3456,7 @@ def inject_css() -> None:
             box-shadow: 0 8px 18px rgba(23, 63, 77, 0.18);
         }
         .assessment-hero {
-            padding: 0.35rem 0 0.5rem;
+            padding: 0.9rem clamp(0.85rem, 2vw, 1.2rem) 0.78rem;
             margin-bottom: 0.45rem;
         }
         .assessment-hero-grid {
@@ -3482,6 +3482,8 @@ def inject_css() -> None:
         }
         .assessment-steps {
             margin-top: 0.48rem;
+            margin-inline: 0;
+            padding-inline: 0;
         }
         .assessment-steps span {
             padding-block: 0.42rem;
