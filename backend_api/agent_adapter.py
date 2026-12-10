@@ -1125,6 +1125,7 @@ class InterviewState:
     negative_topics: list[str] = field(default_factory=list)
     asked_questions: list[str] = field(default_factory=list)
     last_user_signature: str = ""
+    last_user_text: str = ""
     last_route: str = ""
     assessment_context: dict[str, Any] = field(default_factory=dict)
     clinical_agenda: list[str] = field(default_factory=list)
@@ -1774,10 +1775,157 @@ class AgentAdapter:
         }
         if guard_repetition and self.last_fastpath_reason not in safety_routes:
             reply = self._guard_repeated_question(state, reply, mode)
+            if (
+                state.last_reply
+                and len(re.sub(r"\s+", "", state.last_user_text or "")) >= 32
+            ):
+                previous = _normalise_for_repetition(state.last_reply)
+                current = _normalise_for_repetition(reply)
+                if (
+                    previous
+                    and current
+                    and SequenceMatcher(None, previous, current).ratio() >= 0.96
+                ):
+                    reply = self._avoid_repeated_reply(
+                        state,
+                        reply,
+                        mode,
+                        state.last_user_text,
+                    )
+        reply = self._ensure_detail_grounding(state, reply, mode)
         state.last_reply = reply
         state.last_route = self.last_fastpath_reason
         self._remember_asked_questions(state, reply)
         return reply
+
+    @staticmethod
+    def _ensure_detail_grounding(
+        state: InterviewState,
+        reply: str,
+        mode: str,
+    ) -> str:
+        user_text = re.sub(r"\s+", "", state.last_user_text or "")
+        anchor_text = re.sub(
+            r"\s+",
+            "",
+            f"{state.previous_focus_text or ''}{state.last_user_text or ''}",
+        )
+        compact_reply = re.sub(r"\s+", "", reply or "")
+        if len(user_text) < 32 or not compact_reply:
+            return reply
+        if state.safety_flagged:
+            return reply
+        if any(
+            phrase in compact_reply
+            for phrase in [
+                "听起来",
+                "明白",
+                "理解",
+                "听到",
+                "您提到",
+                "您说的",
+                "您补充",
+                "这段",
+                "这些具体",
+                "记下",
+            ]
+        ):
+            return reply
+        if any(
+            phrase in compact_reply
+            for phrase in ["谢谢您今天", "今天先聊到", "这些基础问题前面已经聊过"]
+        ):
+            return reply
+
+        anchor_groups = [
+            (
+                "睡眠和作息",
+                [
+                    "睡不着",
+                    "睡不好",
+                    "睡得晚",
+                    "晚睡",
+                    "失眠",
+                    "半夜醒",
+                    "早醒",
+                    "作息",
+                    "夜不能寐",
+                ],
+            ),
+            (
+                "家人和照护",
+                ["孩子", "儿子", "女儿", "孙子", "孙女", "老伴", "父母", "照护", "带孩子"],
+            ),
+            (
+                "这段相处",
+                [
+                    "舍友",
+                    "室友",
+                    "宿舍",
+                    "男友",
+                    "女友",
+                    "男朋友",
+                    "女朋友",
+                    "关系",
+                    "相处",
+                    "分手",
+                ],
+            ),
+            (
+                "做事和注意力",
+                ["工作", "同事", "领导", "被辞退", "注意力", "记不住", "反应慢", "学习"],
+            ),
+            (
+                "身体不适",
+                ["疼", "痛", "乏力", "没力气", "头晕", "心慌", "胸闷", "吃不下", "没胃口"],
+            ),
+            (
+                "孤单和相处",
+                [
+                    "孤单",
+                    "孤独",
+                    "没人说话",
+                    "没人陪",
+                    "没人理解",
+                    "没有一个人理解",
+                    "倾诉",
+                    "怕人烦",
+                    "朋友",
+                    "邻居",
+                ],
+            ),
+            (
+                "反复出现的想法和行为",
+                [
+                    "过度关注",
+                    "控制不住",
+                    "停不下来",
+                    "反复检查",
+                    "重复",
+                    "冲动",
+                    "害怕自己",
+                ],
+            ),
+            (
+                "难受和压力",
+                ["难受", "压力", "低落", "委屈", "烦", "心里堵", "想哭"],
+            ),
+        ]
+        focus_label = "这些具体经历"
+        earliest_position = len(anchor_text) + 1
+        for label, terms in anchor_groups:
+            positions = [
+                anchor_text.find(term)
+                for term in terms
+                if term in anchor_text
+            ]
+            if positions and min(positions) < earliest_position:
+                earliest_position = min(positions)
+                focus_label = label
+        prefix = f"您补充的{focus_label}细节我听到了。"
+        if mode == "companion":
+            prefix = f"我听到了您说的{focus_label}。"
+        return f"{prefix}{reply}"
 
     @staticmethod
     def greeting(mode: str = "interview") -> str:
@@ -1803,6 +1951,7 @@ class AgentAdapter:
 
         state = self._session(session_id, context)
         text = _last_user_text(messages)
+        state.last_user_text = text
 
         if not text:
             reply = self.greeting(mode)
@@ -5717,6 +5866,27 @@ class AgentAdapter:
     @staticmethod
     def _body_part_response(text: str) -> str:
         compact = re.sub(r"\s+", "", text)
+        if not any(
+            term in compact
+            for term in [
+                "疼",
+                "痛",
+                "酸",
+                "僵",
+                "麻",
+                "不舒服",
+                "难受",
+                "乏力",
+                "没力气",
+                "胀",
+                "晕",
+                "昏",
+                "眩",
+                "心慌",
+                "闷",
+            ]
+        ):
+            return ""
         part = next((item for item in BODY_PARTS if item in compact), "")
         if not part:
             return ""

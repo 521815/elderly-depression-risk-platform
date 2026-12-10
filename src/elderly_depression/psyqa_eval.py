@@ -543,8 +543,11 @@ def _evaluate_detail_followup(
         term in compact
         for term in [
             "听起来",
+            "听到",
             "明白",
             "理解",
+            "补充",
+            "细节",
             "不容易",
             "担心",
             "让您",
