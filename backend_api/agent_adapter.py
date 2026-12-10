@@ -1186,6 +1186,21 @@ def _normalise_evening_hour(hour: int) -> int:
     return hour
 
 
+def _normalise_bedtime_hour(hour: int, text: str = "") -> int:
+    """Infer bedtime from clock context without forcing 1 a.m. to 13:00."""
+
+    compact = re.sub(r"\s+", "", text or "")
+    if any(term in compact for term in ["凌晨", "半夜", "深夜", "夜里"]):
+        return 0 if hour == 12 else hour
+    if hour == 12:
+        return 0
+    if 1 <= hour <= 5:
+        return hour
+    if 6 <= hour <= 11:
+        return hour + 12
+    return hour
+
+
 def _format_clock_hour(hour: int) -> str:
     return f"{hour % 24}点"
 
@@ -1793,10 +1808,64 @@ class AgentAdapter:
                         state.last_user_text,
                     )
         reply = self._ensure_detail_grounding(state, reply, mode)
+        self._align_pending_slot_with_reply(state, reply)
         state.last_reply = reply
         state.last_route = self.last_fastpath_reason
         self._remember_asked_questions(state, reply)
         return reply
+
+    @staticmethod
+    def _align_pending_slot_with_reply(
+        state: InterviewState,
+        reply: str,
+    ) -> None:
+        if not reply:
+            return
+        if state.pending_slot in {
+            "safety_followup",
+            "help_triage",
+            "support_preference",
+            "alliance_repair",
+            "general_medical_followup",
+        } or state.pending_slot in SLEEP_EXERCISE_PENDING_SLOTS:
+            return
+        compact = re.sub(r"\s+", "", reply)
+        if any(
+            phrase in compact
+            for phrase in ["几点结束健身", "健身结束", "运动结束"]
+        ):
+            AgentAdapter._mark_sleep_exercise_timing(state)
+            return
+        asks_wake = any(
+            phrase in compact
+            for phrase in [
+                "几点起床",
+                "几点起",
+                "起床时间",
+                "早上几点",
+            ]
+        )
+        asks_bedtime = any(
+            phrase in compact
+            for phrase in [
+                "几点上床",
+                "几点睡",
+                "晚上几点",
+                "上床时间",
+            ]
+        )
+        if asks_wake and asks_bedtime:
+            state.current_topic = "sleep"
+            state.pending_topic = "sleep"
+            state.pending_slot = "sleep_schedule"
+        elif asks_wake:
+            state.current_topic = "sleep"
+            state.pending_topic = "sleep"
+            state.pending_slot = "sleep_wake_time"
+        elif asks_bedtime:
+            state.current_topic = "sleep"
+            state.pending_topic = "sleep"
+            state.pending_slot = "sleep_bedtime"
 
     @staticmethod
     def _ensure_detail_grounding(
@@ -4076,6 +4145,38 @@ class AgentAdapter:
             return None
         if state.pending_slot.startswith("generic_followup_"):
             return self._handle_generic_followup(state, text, analysis)
+        if state.pending_slot == "sleep_wake_time":
+            focus = analysis.focus_text or text
+            times = _parse_clock_times(focus)
+            if not times:
+                return "我还没听清起床时间。一般早上几点起床，周末和工作日差别大吗？"
+            wake_hour = times[0]
+            state.clinical_findings["wake_time"] = _format_clock_hour(wake_hour)
+            state.current_topic = "sleep"
+            state.pending_topic = "sleep"
+            state.pending_slot = "sleep_bedtime"
+            return (
+                f"明白，早上大约{_format_clock_hour(wake_hour)}起床。"
+                "这个时间可以作为固定起床点的起点。"
+                "您平时大概几点上床？"
+            )
+        if state.pending_slot == "sleep_bedtime":
+            focus = analysis.focus_text or text
+            times = _parse_clock_times(focus)
+            if not times:
+                return "我还没听清上床时间。一般晚上大概几点开始睡觉？"
+            bedtime_hour = _normalise_bedtime_hour(times[0], focus)
+            state.clinical_findings["sleep_time"] = _format_clock_hour(
+                bedtime_hour
+            )
+            state.current_topic = "sleep"
+            state.pending_topic = "sleep"
+            state.pending_slot = "sleep_quality"
+            state.addressed_issues.add("sleep_rhythm")
+            return (
+                f"明白，您大约{_format_clock_hour(bedtime_hour)}上床。"
+                "夜里会醒吗，白天精神怎么样？"
+            )
         if state.pending_slot in SLEEP_EXERCISE_PENDING_SLOTS:
             return self._handle_sleep_exercise_slot(state, text, analysis)
         if state.pending_slot.startswith("professional_"):
@@ -4083,6 +4184,8 @@ class AgentAdapter:
         if state.pending_slot.startswith("core_"):
             return self._handle_core_slot(state, text, analysis)
         if state.pending_slot in {
+            "sleep_wake_time",
+            "sleep_bedtime",
             "sleep_schedule",
             "sleep_quality",
             "sleep_impact",
