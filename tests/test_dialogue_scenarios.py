@@ -600,6 +600,42 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertIn("受伤", reply)
         self.assertNotIn("入睡困难", reply)
 
+    def test_near_fall_is_not_treated_as_completed_fall(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [{"role": "user", "text": "最近走路有点不稳，前几天差点摔倒"}],
+            {"mode": "interview"},
+            session_id="scenario-near-fall",
+        )
+
+        self.assertIn("不等同于已经摔伤", reply)
+        self.assertIn("最近有没有真的摔倒过", reply)
+        self.assertNotIn("现在有没有明显疼痛", reply)
+
+    def test_living_alone_with_anhedonia_checks_both_mood_and_support(self):
+        for index, phrase in enumerate(
+            ["什么都不想干", "什么都不想做"]
+        ):
+            with self.subTest(phrase=phrase):
+                session = f"scenario-live-alone-anhedonia-{index}"
+                agent = AgentAdapter(api_key=None)
+                reply = agent.chat(
+                    [{"role": "user", "text": f"我一个人住，最近{phrase}"}],
+                    {"mode": "interview"},
+                    session_id=session,
+                )
+                snapshot = agent.snapshot(
+                    {"mode": "interview"},
+                    session_id=session,
+                )
+
+                self.assertIn("独居", reply)
+                self.assertIn("想做事", reply)
+                self.assertIn("持续多久", reply)
+                self.assertIn("社交孤立", snapshot["risk_cues"])
+                self.assertIn("兴趣减退", snapshot["risk_cues"])
+                self.assertEqual(reply.count("？"), 1)
+
     def test_boundary_request_is_respected(self):
         agent = AgentAdapter(api_key=None)
         reply = agent.chat(

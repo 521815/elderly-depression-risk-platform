@@ -170,10 +170,11 @@ POSITIVE_REFLECTIONS = [
 
 CUE_RULES: list[tuple[str, list[str]]] = [
     ("自杀意念", SAFETY_WORDS),
+    ("近期丧偶", ["老伴去世", "老伴走了", "配偶去世", "丧偶"]),
     ("无望感", ["没盼头", "绝望", "没希望", "没有出路", "熬不下去", "熬不住"]),
     ("自责/负担", ["拖累", "负担", "对不起", "累赘", "没用", "废物", "拖后腿"]),
     ("睡眠差", ["失眠", "睡不着", "睡不好", "半夜醒", "醒得早", "多梦", "没精神", "入睡难"]),
-    ("兴趣减退", ["没意思", "没兴趣", "提不起兴趣", "什么都不想做", "不想做事", "提不起劲", "不想动", "不想出门", "不爱说话", "没劲"]),
+    ("兴趣减退", ["没意思", "没兴趣", "提不起兴趣", "什么都不想做", "什么都不想干", "不想做事", "不想干", "提不起劲", "不想动", "不想出门", "不爱说话", "没劲"]),
     ("情绪低落", ["难过", "伤心", "低落", "烦", "心里堵", "难受", "哭", "压抑", "开心不起来"]),
     ("躯体不适", ["疼", "痛", "乏力", "没力气", "没有力气", "吃不下", "没胃口", "胃口不好", "胃口差", "头晕", "心慌", "胸闷", "身体不舒服", "肩膀", "肩", "脖子", "颈椎", "腰", "背", "膝盖", "关节", "髋", "肚子", "胃疼", "胃痛", "胃胀", "胃病", "胃不舒服", "胸口", "手臂", "手指", "腿", "脚踝", "脚", "牙"]),
     ("认知下降", ["记不住", "记性", "注意力", "脑子", "忘事", "糊涂", "反应慢"]),
@@ -330,7 +331,7 @@ TOPIC_MAP = {
         "作息",
         "难调",
     ],
-    "interest": ["没意思", "没兴趣", "提不起兴趣", "什么都不想做", "不想做事", "提不起劲", "不想动", "不想出门", "爱好", "喜欢", "开心不起来", "没劲"],
+    "interest": ["没意思", "没兴趣", "提不起兴趣", "什么都不想做", "什么都不想干", "不想做事", "不想干", "提不起劲", "不想动", "不想出门", "爱好", "喜欢", "开心不起来", "没劲"],
     "mood": ["难过", "伤心", "低落", "烦", "心里堵", "难受", "哭", "压抑", "情绪", "心情"],
     "somatic": ["疼", "痛", "乏力", "没力气", "没有力气", "吃不下", "没胃口", "胃口", "头晕", "心慌", "胸闷", "身体", "累", "病", "肩膀", "肩", "脖子", "颈椎", "腰", "背", "膝盖", "关节", "髋", "肚子", "胃", "胸口", "手臂", "手指", "腿", "脚踝", "脚", "牙"],
     "cognition": ["记不住", "记性", "注意力", "脑子", "忘事", "糊涂", "反应慢", "想不起来"],
@@ -373,6 +374,15 @@ PSYCHOSOCIAL_RELATION_SUBJECTS = [
     "孩子",
     "女儿",
     "儿子",
+]
+
+ANHEDONIA_PRIORITY_TERMS = [
+    "什么都不想干",
+    "什么都不想做",
+    "什么都不愿意做",
+    "提不起劲",
+    "提不起兴趣",
+    "对什么都没兴趣",
 ]
 
 PSYCHOSOCIAL_RELATION_CONTEXT = [
@@ -1312,6 +1322,16 @@ def _normalise_for_repetition(text: str) -> str:
     return re.sub(r"[\s，,。！!？?、；;：:\"'“”‘’（）()]", "", text or "")
 
 
+def _has_priority_anhedonia(text: str) -> bool:
+    compact = re.sub(r"\s+", "", str(text or ""))
+    for term in ANHEDONIA_PRIORITY_TERMS:
+        for match in re.finditer(re.escape(term), compact):
+            prefix = compact[max(0, match.start() - 4) : match.start()]
+            if not any(marker in prefix for marker in ["不是", "并非", "没有", "不再"]):
+                return True
+    return False
+
+
 def _extract_questions(reply: str) -> list[str]:
     questions = []
     for part in re.split(r"(?<=[。！!？?])", reply or ""):
@@ -1345,6 +1365,21 @@ def _priority_psychosocial_reply(
         "渣女",
     ]
     has_partner = any(term in compact for term in partner_terms)
+    bereavement_terms = [
+        "老伴去世",
+        "老伴走了",
+        "老伴没了",
+        "配偶去世",
+        "丧偶",
+    ]
+    if any(term in compact for term in bereavement_terms):
+        return (
+            "听到老伴离开的消息，我心里一沉。失去一起生活多年的伴侣后，"
+            "反复想念、睡不好或提不起精神都很常见，哀伤本身不是“矫情”或软弱。"
+            "先尽量让一位家人或朋友每天和您联系，吃饭、用药和睡眠不要长时间没人留意；"
+            "如果这种状态持续两周以上，已经明显影响日常生活，或出现伤害自己的念头，请尽快找专业人员评估。"
+            "老伴离开多久了，最近睡眠和吃饭受影响吗？"
+        )
 
     fraud_terms = [
         "被骗",
@@ -5592,6 +5627,29 @@ class AgentAdapter:
             intent = str(prediction.get("intent") or "")
         if mode == "companion" and not intent:
             intent = self._companion_keyword_intent(focus)
+        if (
+            mode == "interview"
+            and intent in {"social", "care_support"}
+            and _has_priority_anhedonia(focus)
+        ):
+            intent = "interest"
+        if (
+            mode == "interview"
+            and _has_priority_anhedonia(focus)
+            and any(
+                marker in focus
+                for marker in ["一个人住", "独居", "没人陪", "没人说话"]
+            )
+        ):
+            state.current_topic = "interest"
+            state.pending_topic = "interest"
+            state.pending_slot = "generic_followup_interest"
+            return (
+                "独居会让低落时更难被及时看见，而最近连想做事、想参与的劲头也下降，"
+                "这两件事需要一起留意。可以先让一位家人、邻居或社区人员每天和您联系一次，"
+                "并观察这种状态是否持续两周以上、是否影响吃饭和睡眠。"
+                "这种“什么都不想干”大概持续多久了？"
+            )
         if mode == "companion":
             grounded = self._companion_grounded_reply(intent, focus)
             if grounded:
@@ -5884,9 +5942,14 @@ class AgentAdapter:
                 if "偶发孤单" not in state.risk_cues:
                     state.risk_cues.append("偶发孤单")
                 continue
-            if label == "兴趣减退" and social_context and not any(
-                marker in focus
-                for marker in ["没意思", "没兴趣", "提不起兴趣", "没劲"]
+            if (
+                label == "兴趣减退"
+                and social_context
+                and not _has_priority_anhedonia(focus)
+                and not any(
+                    marker in focus
+                    for marker in ["没意思", "没兴趣", "提不起兴趣", "没劲"]
+                )
             ):
                 continue
             if has_any_unnegated_keyword(focus, words):
@@ -6113,8 +6176,11 @@ class AgentAdapter:
             "孤单",
             "孤独",
         ]
-        if "social" in found and any(
-            marker in text for marker in social_markers
+        strong_anhedonia = _has_priority_anhedonia(text)
+        if (
+            "social" in found
+            and not strong_anhedonia
+            and any(marker in text for marker in social_markers)
         ):
             found.remove("social")
             insertion = 1 if found and found[0] == "safety" else 0

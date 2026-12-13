@@ -641,10 +641,36 @@ def build_policy_response(
             "洗澡、穿衣这些日常活动需要帮忙，说明生活里确实有些不方便。"
             "现在最费劲的是洗澡、穿衣、上厕所，还是走路？"
         )
-    if topic == "falls" and any(
+    actual_fall = any(
         term in compact
-        for term in ["摔了一跤", "跌了一跤", "刚摔", "摔倒"]
+        for term in [
+            "摔了一跤",
+            "跌了一跤",
+            "刚摔",
+            "摔倒了",
+            "跌倒了",
+            "摔倒后",
+            "跌倒后",
+        ]
+    )
+    if topic == "falls" and not actual_fall and any(
+        term in compact
+        for term in [
+            "差点摔倒",
+            "险些摔倒",
+            "差点跌倒",
+            "险些跌倒",
+            "差点摔",
+            "快摔倒",
+        ]
     ):
+        return (
+            "听起来已经出现走路不稳，还差点跌倒，这不等同于已经摔伤，"
+            "但确实提示需要先排查平衡和居家风险。"
+            "可以先回想是在起床、转身还是走路时更明显，并检查照明、地面和鞋子。"
+            "最近有没有真的摔倒过？"
+        )
+    if topic == "falls" and actual_fall:
         return (
             "摔了一跤先别急着继续活动，我需要先确认有没有受伤。"
             "现在有没有明显疼痛、肿胀，或者站不起来？"

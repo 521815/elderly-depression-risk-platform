@@ -98,6 +98,25 @@ class ComplexDialogueRoutingTests(unittest.TestCase):
         self.assertIn("伤害自己或宝宝", reply)
         self.assertEqual(reply.count("？"), 1)
 
+    def test_spousal_bereavement_is_supported_without_immediate_pathology(self):
+        agent = AgentAdapter(api_key=None)
+        reply = agent.chat(
+            [{"role": "user", "text": "老伴去世半年了，我每天都提不起精神，也不想吃饭。"}],
+            {"mode": "interview"},
+            session_id="routing-bereavement",
+        )
+        snapshot = agent.snapshot(
+            {"mode": "interview"},
+            session_id="routing-bereavement",
+        )
+
+        self.assertIn("哀伤", reply)
+        self.assertIn("不是“矫情”或软弱", reply)
+        self.assertIn("睡眠和吃饭", reply)
+        self.assertIn("近期丧偶", snapshot["risk_cues"])
+        self.assertNotIn("抑郁症", reply)
+        self.assertEqual(reply.count("？"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
