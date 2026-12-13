@@ -189,13 +189,23 @@ SLEEP_SUBTYPE_PATTERNS = {
     "maintenance": [
         "半夜醒",
         "醒好几次",
+        "醒三四次",
+        "醒两三次",
         "容易醒",
         "睡不踏实",
         "总醒",
         "老醒",
         "夜醒",
     ],
-    "early": ["早醒", "醒得早", "醒太早", "天没亮", "凌晨醒"],
+    "early": [
+        "早醒",
+        "醒得早",
+        "醒太早",
+        "天没亮",
+        "凌晨醒",
+        "凌晨三点",
+        "再睡很难",
+    ],
     "onset": ["入睡难", "睡不着", "翻来覆去", "躺很久", "入睡困难"],
     "daytime": ["白天没精神", "白天困", "打瞌睡", "白天疲惫"],
 }
@@ -582,6 +592,24 @@ def build_policy_response(
     if not responses or archetype not in responses:
         return None
     compact = str(focus_text or "").replace(" ", "")
+    if topic == "cognition" and any(
+        term in compact
+        for term in ["迷路", "算错账", "找不到词", "反应变慢"]
+    ):
+        return (
+            "算错账、找不到词或出门迷路已经不只是普通健忘，需要认真排查。"
+            "先把第一次出现的时间、发生频率，以及有没有影响做饭、用药和出门记下来，"
+            "尽快让家人陪同做认知和神经系统评估。"
+            "这些变化大概持续多久了？"
+        )
+    if topic == "sleep" and any(
+        term in compact
+        for term in ["凌晨", "醒得太早", "早醒", "醒了再睡很难"]
+    ):
+        return (
+            "睡得早不等于睡得好。凌晨醒来后很难再睡，确实会影响恢复感。"
+            "这种情况一周大概出现几次？如果已经持续两周以上，或白天明显没精神，也建议和医生一起排查。"
+        )
     if topic == "social" and any(
         has_any_unnegated_keyword(compact, [term])
         for term in ["孤单", "孤独", "没人说话", "没人陪"]
@@ -624,6 +652,16 @@ def build_policy_response(
             "用分格药盒或手机提醒，漏服后不要自行加倍。"
             f"{severe_note}"
             "您更容易忘记早上还是晚上那一顿？"
+        )
+    if topic == "medical_history" and any(
+        term in compact
+        for term in ["心脏", "走几步就喘", "活动后喘", "气喘"]
+    ):
+        return (
+            "活动后明显气喘需要结合心脏和肺部情况评估，不能只当作体力差。"
+            "先避免勉强活动，把出现气喘的步行距离、休息后多久缓解记下来，并尽快联系医生。"
+            "如果休息时也喘、伴胸痛或明显心慌，请立即拨打 120。"
+            "一般走多远会开始喘？"
         )
     if topic == "medical_history" and any(
         term in compact

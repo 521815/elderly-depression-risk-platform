@@ -172,13 +172,14 @@ CUE_RULES: list[tuple[str, list[str]]] = [
     ("自杀意念", SAFETY_WORDS),
     ("近期丧偶", ["老伴去世", "老伴走了", "配偶去世", "丧偶"]),
     ("无望感", ["没盼头", "绝望", "没希望", "没有出路", "熬不下去", "熬不住"]),
-    ("自责/负担", ["拖累", "负担", "对不起", "累赘", "没用", "废物", "拖后腿"]),
-    ("睡眠差", ["失眠", "睡不着", "睡不好", "半夜醒", "醒得早", "多梦", "没精神", "入睡难"]),
+    ("自责/负担", ["拖累", "负担", "对不起", "累赘", "没用", "废物", "拖后腿", "不想麻烦", "自己扛", "连累"]),
+    ("睡眠差", ["失眠", "睡不着", "睡不好", "睡得不太好", "半夜醒", "凌晨醒", "凌晨三点", "醒得早", "再睡很难", "醒三四次", "多梦", "没精神", "入睡难"]),
     ("兴趣减退", ["没意思", "没兴趣", "提不起兴趣", "什么都不想做", "什么都不想干", "不想做事", "不想干", "提不起劲", "不想动", "不想出门", "不爱说话", "没劲"]),
     ("情绪低落", ["难过", "伤心", "低落", "烦", "心里堵", "难受", "哭", "压抑", "开心不起来"]),
     ("躯体不适", ["疼", "痛", "乏力", "没力气", "没有力气", "吃不下", "没胃口", "胃口不好", "胃口差", "头晕", "心慌", "胸闷", "身体不舒服", "肩膀", "肩", "脖子", "颈椎", "腰", "背", "膝盖", "关节", "髋", "肚子", "胃疼", "胃痛", "胃胀", "胃病", "胃不舒服", "胸口", "手臂", "手指", "腿", "脚踝", "脚", "牙"]),
-    ("认知下降", ["记不住", "记性", "注意力", "脑子", "忘事", "糊涂", "反应慢"]),
-    ("社交孤立", ["孤独", "孤单", "没人说话", "没人陪", "不出门", "见不到人", "一个人"]),
+    ("认知下降", ["记不住", "记性", "注意力", "脑子", "忘事", "忘钥匙", "糊涂", "反应慢", "反应变慢", "找不到词", "算错账", "迷路"]),
+    ("跌倒风险", ["跌倒", "摔倒", "摔了一跤", "跌了一跤", "摔了两次", "摔了三次", "反复摔", "站不稳", "走路不稳", "怕摔", "地面滑"]),
+    ("社交孤立", ["孤独", "孤单", "没人说话", "没人陪", "不出门", "见不到人", "一个人", "很少回来", "不常回来", "冷清"]),
     ("保护因素", ["有人陪", "子女", "老伴", "朋友", "邻居", "散步", "活动", "有人说话", "医生", "吃药"]),
 ]
 
@@ -383,6 +384,26 @@ ANHEDONIA_PRIORITY_TERMS = [
     "提不起劲",
     "提不起兴趣",
     "对什么都没兴趣",
+]
+
+COGNITION_PRIORITY_TERMS = [
+    "反应变慢",
+    "反应慢",
+    "找不到词",
+    "算错账",
+    "迷路",
+    "忘钥匙",
+    "忘事",
+    "记不住",
+    "注意力",
+    "记性",
+]
+
+BODY_WEAKNESS_TERMS = [
+    "没劲",
+    "乏力",
+    "无力",
+    "没有力气",
 ]
 
 PSYCHOSOCIAL_RELATION_CONTEXT = [
@@ -890,7 +911,7 @@ TOPICS: list[Topic] = [
     Topic(
         "somatic",
         "身体与共病",
-        "身体上有没有不舒服，比如疼痛、乏力、胃口不好？这些会不会反过来影响您的心情？",
+        "最近身体上有没有疼痛、乏力或胃口不好，这些有没有反过来影响心情？",
         [
             "哪个地方最不舒服，持续多久了？",
             "这些不舒服有没有让您更难出门、睡觉或者做事情？",
@@ -1014,6 +1035,10 @@ PROFESSIONAL_KEYWORDS = {
         "摔倒",
         "摔了一跤",
         "跌了一跤",
+        "摔了两次",
+        "反复摔",
+        "怕摔",
+        "地面滑",
         "站不稳",
         "走路不稳",
     ],
@@ -1028,6 +1053,10 @@ PROFESSIONAL_KEYWORDS = {
         "血糖不稳",
         "担心血糖",
         "心脏病",
+        "心脏不好",
+        "走几步就喘",
+        "活动后喘",
+        "气喘",
         "复诊",
         "住院",
     ],
@@ -1042,6 +1071,11 @@ PROFESSIONAL_KEYWORDS = {
         "听东西不清楚",
         "听不见",
         "耳鸣",
+        "看东西模糊",
+        "视物模糊",
+        "视力模糊",
+        "配眼镜",
+        "眼睛看不清",
     ],
     "care_support": ["照顾", "护工", "独居", "一个人住", "需要人帮"],
 }
@@ -1365,6 +1399,21 @@ def _priority_psychosocial_reply(
         "渣女",
     ]
     has_partner = any(term in compact for term in partner_terms)
+    burden_terms = [
+        "不想麻烦子女",
+        "不想麻烦孩子",
+        "什么都自己扛",
+        "自己一个人扛",
+        "怕连累家人",
+    ]
+    if any(term in compact for term in burden_terms):
+        return (
+            "听起来您习惯把困难自己扛着，怕开口后给子女添麻烦。"
+            "长期这样会让身体和情绪都更累，也可能让别人误以为您不需要帮助。"
+            "可以从一件最小、最具体的事情开始，比如请家人陪同复诊、代买一次药，"
+            "或者每天固定通一次电话，不必一次把全部难处说出来。"
+            "您最担心开口后子女会怎么反应？"
+        )
     bereavement_terms = [
         "老伴去世",
         "老伴走了",
@@ -1494,6 +1543,8 @@ def _third_party_risk_relation(text: str) -> str:
             if not person_matches:
                 continue
             for term in THIRD_PARTY_SAFETY_TERMS:
+                if not has_any_unnegated_keyword(clause, [term]):
+                    continue
                 term_matches = list(re.finditer(term, clause))
                 if not term_matches:
                     continue
@@ -2017,6 +2068,20 @@ class AgentAdapter:
             for phrase in ["几点结束健身", "健身结束", "运动结束"]
         ):
             AgentAdapter._mark_sleep_exercise_timing(state)
+            return
+        if any(
+            phrase in compact
+            for phrase in [
+                "入睡困难",
+                "半夜容易醒",
+                "醒得太早",
+                "醒来还能再睡着",
+                "醒了以后还能再睡着",
+            ]
+        ):
+            state.current_topic = "sleep"
+            state.pending_topic = "sleep"
+            state.pending_slot = "core_sleep"
             return
         asks_wake = any(
             phrase in compact
@@ -4009,8 +4074,12 @@ class AgentAdapter:
         state.general_medical_title = str(item["title"])
         question = str(item.get("question") or "")
         state.general_medical_question = question
+        state.current_topic = "somatic"
         state.pending_slot = "general_medical_followup"
-        state.pending_topic = state.current_topic
+        state.pending_topic = "somatic"
+        if any(term in compact for term in ["血压", "血糖", "糖尿病", "高血压"]):
+            if "慢病管理" not in state.risk_cues:
+                state.risk_cues.append("慢病管理")
         response = (
             f"{item['validation']} {item['action']} {item['escalation']}"
         )
@@ -4191,6 +4260,17 @@ class AgentAdapter:
         ) or positive_interest_correction
         if not explicit and not denied_assumption:
             return None
+
+        if any(term in compact for term in ["不是没兴趣", "不是没意思", "还有兴趣"]) or (
+            any(term in compact for term in ["没兴趣", "没意思"])
+            and any(term in compact for term in ["不是", "并非", "并没有"])
+        ):
+            state.risk_cues = [
+                cue for cue in state.risk_cues if cue != "兴趣减退"
+            ]
+            state.addressed_issues.add("interest_positive")
+            if "兴趣保持" not in state.protective_factors:
+                state.protective_factors.append("兴趣保持")
 
         previous_focus = state.previous_focus_text
         current_focus = current_analysis.focus_text or text
@@ -5629,6 +5709,17 @@ class AgentAdapter:
             intent = self._companion_keyword_intent(focus)
         if (
             mode == "interview"
+            and any(term in focus for term in COGNITION_PRIORITY_TERMS)
+        ):
+            intent = "cognition"
+        if (
+            mode == "interview"
+            and any(term in focus for term in BODY_WEAKNESS_TERMS)
+            and any(part in focus for part in BODY_PARTS)
+        ):
+            intent = "somatic"
+        if (
+            mode == "interview"
             and intent in {"social", "care_support"}
             and _has_priority_anhedonia(focus)
         ):
@@ -5952,6 +6043,24 @@ class AgentAdapter:
                 )
             ):
                 continue
+            if (
+                label == "认知下降"
+                and any(
+                    phrase in f"{analysis.positive_context}{focus}"
+                    for phrase in ["记性还行", "记性不错", "记性还好"]
+                )
+                and any(
+                    phrase in f"{analysis.positive_context}{focus}"
+                    for phrase in ["偶尔忘", "偶尔想不起"]
+                )
+                and not any(
+                    phrase in f"{analysis.positive_context}{focus}"
+                    for phrase in ["经常", "总是", "天天", "越来越"]
+                )
+            ):
+                if "认知基本稳定" not in state.protective_factors:
+                    state.protective_factors.append("认知基本稳定")
+                continue
             if has_any_unnegated_keyword(focus, words):
                 state.risk_cues.append(label)
 
@@ -6185,6 +6294,24 @@ class AgentAdapter:
             found.remove("social")
             insertion = 1 if found and found[0] == "safety" else 0
             found.insert(insertion, "social")
+        if any(term in text for term in COGNITION_PRIORITY_TERMS):
+            if "sleep" in found:
+                found.remove("sleep")
+            if "cognition" not in found:
+                found.append("cognition")
+            found.remove("cognition")
+            insertion = 1 if found and found[0] == "safety" else 0
+            found.insert(insertion, "cognition")
+        if any(term in text for term in BODY_WEAKNESS_TERMS) and any(
+            part in text for part in BODY_PARTS
+        ):
+            if "interest" in found:
+                found.remove("interest")
+            if "somatic" not in found:
+                found.append("somatic")
+            found.remove("somatic")
+            insertion = 1 if found and found[0] == "safety" else 0
+            found.insert(insertion, "somatic")
         return found
 
     @staticmethod
