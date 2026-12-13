@@ -74,12 +74,15 @@ FACT_GROUPS = (
     ("精力", "疲惫", "累", "耗竭", "乏力"),
     ("注意力", "专注", "分心"),
     ("焦虑", "紧张", "恐惧", "害怕", "担心"),
+    ("脾气", "发火", "易怒", "烦躁", "生气"),
     ("抑郁", "低落", "难过", "没兴趣", "提不起"),
     ("绝望", "没盼头", "活着没意思"),
     ("自杀", "自伤", "伤害自己", "不想活", "活不下去"),
     ("精神分裂", "幻觉", "妄想"),
     ("药物", "吃药", "服药", "副作用"),
     ("医生", "医院", "住院", "急诊"),
+    ("起身", "站起来", "站起", "体位变化"),
+    ("头晕", "眩晕", "发黑"),
     ("父母", "爸妈", "爸爸", "妈妈", "家人", "子女"),
     ("伴侣", "配偶", "丈夫", "妻子", "男友", "女友", "恋爱"),
     ("婚姻", "结婚", "离婚"),
@@ -291,6 +294,14 @@ def _new_fact_groups(source: str, candidate: str) -> list[str]:
     return additions
 
 
+def _dropped_fact_groups(source: str, candidate: str) -> list[str]:
+    dropped: list[str] = []
+    for group in FACT_GROUPS:
+        if _contains_group(source, group) and not _contains_group(candidate, group):
+            dropped.append(group[0])
+    return dropped
+
+
 def _question_preservation(draft: str, candidate: str) -> tuple[bool, float]:
     draft_questions = _question_clauses(draft)
     candidate_questions = _question_clauses(candidate)
@@ -357,6 +368,8 @@ def _rewrite_validation(
     source = f"{user_text}\n{draft}"
     if _new_fact_groups(source, candidate):
         return False, "new_fact", 0.0
+    if _dropped_fact_groups(draft, candidate):
+        return False, "dropped_fact", 0.0
     draft_numbers = _number_anchors(draft)
     candidate_numbers = _number_anchors(candidate)
     source_numbers = _number_anchors(source)

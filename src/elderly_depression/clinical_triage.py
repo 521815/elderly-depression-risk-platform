@@ -15,11 +15,33 @@ URGENT_MESSAGE = (
     "如果症状加重，请立即拨打 120。"
 )
 
+MEDICATION_OVERDOSE_MESSAGE = (
+    "这可能涉及重复服药或药物过量，需要立即处理。"
+    "请马上联系急救或拨打 120，带上正在服用的药盒和药名，不要自行催吐或继续补服。"
+    "并让身边的人陪着您等待专业帮助。"
+)
+
 
 def assess_red_flags(text: str) -> dict | None:
     compact = str(text or "").replace(" ", "")
     if not compact:
         return None
+    medication_overdose = has_any_unnegated_keyword(
+        compact,
+        [
+            "药吃多了",
+            "重复吃了好几遍",
+            "重复服用了好几遍",
+            "过量服药",
+            "吃了一大把药",
+        ],
+    )
+    if medication_overdose:
+        return {
+            "level": "emergency",
+            "reason": "可能重复服药或药物过量",
+            "message": MEDICATION_OVERDOSE_MESSAGE,
+        }
     chest = has_any_unnegated_keyword(compact, ["胸痛", "胸口疼", "胸口压", "胸闷"])
     breathing = has_any_unnegated_keyword(
         compact, ["喘不上", "呼吸困难", "冒汗", "出冷汗", "放射", "左肩"]
@@ -42,6 +64,9 @@ def assess_red_flags(text: str) -> dict | None:
             "突发意识障碍",
             "意识丧失",
             "昏倒",
+            "突然说话很糊涂",
+            "突然说话糊涂",
+            "反应不过来",
         ],
     )
     if stroke_signs:
@@ -50,9 +75,12 @@ def assess_red_flags(text: str) -> dict | None:
             "reason": "疑似急性神经系统症状",
             "message": EMERGENCY_MESSAGE,
         }
-    fall = has_any_unnegated_keyword(compact, ["摔倒", "跌倒"])
+    fall = has_any_unnegated_keyword(
+        compact,
+        ["摔倒", "跌倒", "摔了一跤", "跌了一跤"],
+    )
     injury = has_any_unnegated_keyword(
-        compact, ["头破", "头部受伤", "出血", "昏迷", "意识不清", "动不了", "骨折"]
+        compact, ["头破", "头部受伤", "出血", "昏迷", "意识不清", "动不了", "站不起来", "骨折", "髋部疼"]
     )
     if fall and injury:
         return {

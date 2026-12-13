@@ -53,6 +53,15 @@ class LocalRewriterTests(unittest.TestCase):
 
         self.assertFalse(_valid_rewrite(draft, candidate, "最近总是放不下"))
 
+    def test_rewrite_cannot_drop_anger_or_orthostatic_symptoms(self):
+        anger_draft = "最近脾气特别大，一点小事就发火。"
+        anger_candidate = "听起来您最近心里不太舒服，确实不容易。"
+        orthostatic_draft = "起床一站起来就头晕，眼前发黑，差点摔倒。"
+        orthostatic_candidate = "听起来您走路不太稳，差点摔倒，需要留意安全。"
+
+        self.assertFalse(_valid_rewrite(anger_draft, anger_candidate))
+        self.assertFalse(_valid_rewrite(orthostatic_draft, orthostatic_candidate))
+
     def test_rewrite_cannot_change_numbers_or_time(self):
         draft = "可以先连续记录一周，再看睡眠有没有变化。您通常几点上床？"
         candidate = "可以先连续记录两周，再看睡眠有没有变化。您通常几点上床？"

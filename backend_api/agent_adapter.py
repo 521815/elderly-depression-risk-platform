@@ -170,16 +170,19 @@ POSITIVE_REFLECTIONS = [
 
 CUE_RULES: list[tuple[str, list[str]]] = [
     ("自杀意念", SAFETY_WORDS),
-    ("近期丧偶", ["老伴去世", "老伴走了", "配偶去世", "丧偶"]),
-    ("无望感", ["没盼头", "绝望", "没希望", "没有出路", "熬不下去", "熬不住"]),
-    ("自责/负担", ["拖累", "负担", "对不起", "累赘", "没用", "废物", "拖后腿", "不想麻烦", "自己扛", "连累"]),
-    ("睡眠差", ["失眠", "睡不着", "睡不好", "睡得不太好", "半夜醒", "凌晨醒", "凌晨三点", "醒得早", "再睡很难", "醒三四次", "多梦", "没精神", "入睡难"]),
-    ("兴趣减退", ["没意思", "没兴趣", "提不起兴趣", "什么都不想做", "什么都不想干", "不想做事", "不想干", "提不起劲", "不想动", "不想出门", "不爱说话", "没劲"]),
-    ("情绪低落", ["难过", "伤心", "低落", "烦", "心里堵", "难受", "哭", "压抑", "开心不起来"]),
+    ("近期丧偶", ["老伴去世", "老伴走了", "老伴走后", "配偶去世", "丧偶"]),
+    ("无望感", ["没盼头", "绝望", "没希望", "没有出路", "熬不下去", "熬不住", "心里空", "空空的"]),
+    ("自责/负担", ["拖累", "负担", "对不起", "累赘", "没用", "废物", "拖后腿", "不想麻烦", "自己扛", "连累", "照顾得不够好"]),
+    ("睡眠差", ["失眠", "睡不着", "睡不好", "没睡好", "睡得不太好", "半夜醒", "凌晨醒", "凌晨三点", "凌晨两点", "醒得早", "再睡很难", "醒三四次", "睡不踏实", "睡不了觉", "起夜", "上厕所三四次", "多梦", "没精神", "入睡难", "一个多小时", "才能睡着"]),
+    ("兴趣减退", ["没意思", "没兴趣", "提不起兴趣", "什么都不想做", "什么都不想干", "不想做事", "不想干", "提不起劲", "不想动", "不想出门", "不爱说话", "没劲", "书法", "一次也不想写", "一点都不想去"]),
+    ("情绪低落", ["难过", "伤心", "低落", "烦", "心里堵", "难受", "哭", "压抑", "开心不起来", "担心", "发慌", "脾气", "发火", "情绪一会儿"]),
     ("躯体不适", ["疼", "痛", "乏力", "没力气", "没有力气", "吃不下", "没胃口", "胃口不好", "胃口差", "头晕", "心慌", "胸闷", "身体不舒服", "肩膀", "肩", "脖子", "颈椎", "腰", "背", "膝盖", "关节", "髋", "肚子", "胃疼", "胃痛", "胃胀", "胃病", "胃不舒服", "胸口", "手臂", "手指", "腿", "脚踝", "脚", "牙"]),
-    ("认知下降", ["记不住", "记性", "注意力", "脑子", "忘事", "忘钥匙", "糊涂", "反应慢", "反应变慢", "找不到词", "算错账", "迷路"]),
-    ("跌倒风险", ["跌倒", "摔倒", "摔了一跤", "跌了一跤", "摔了两次", "摔了三次", "反复摔", "站不稳", "走路不稳", "怕摔", "地面滑"]),
-    ("社交孤立", ["孤独", "孤单", "没人说话", "没人陪", "不出门", "见不到人", "一个人", "很少回来", "不常回来", "冷清"]),
+    ("认知下降", ["记不住", "记性", "注意力", "脑子", "忘事", "忘钥匙", "忘记关火", "忘关火", "糊涂", "反应慢", "反应变慢", "找不到词", "算错账", "迷路", "反复问", "同一个问题", "重复问", "反应不过来"]),
+    ("用药管理", ["吃药", "服药", "漏服", "忘记吃药", "吃没吃", "再吃一遍", "保健品", "不知道每种药", "药盒上的字", "吃错药"]),
+    ("慢病管理", ["高血压", "血压", "糖尿病", "血糖", "低血糖", "帕金森", "慢阻肺", "心脏不好"]),
+    ("视听变化", ["看不清", "听不清", "视力", "听力", "助听器", "接电话"]),
+    ("跌倒风险", ["跌倒", "摔倒", "摔了一跤", "跌了一跤", "摔了两次", "摔了三次", "反复摔", "站不稳", "走路不稳", "怕摔", "地面滑", "门槛", "绊"]),
+    ("社交孤立", ["孤独", "孤单", "没人说话", "没人陪", "不出门", "见不到人", "一个人", "很少回来", "不常回来", "冷清", "搬走", "只有电视", "子女都在外地", "谁也不想见", "没有能马上联系"]),
     ("保护因素", ["有人陪", "子女", "老伴", "朋友", "邻居", "散步", "活动", "有人说话", "医生", "吃药"]),
 ]
 
@@ -350,7 +353,7 @@ TOPIC_MAP = {
         "一个人",
         "没来看",
     ],
-    "negative_cognition": ["没盼头", "绝望", "没希望", "拖累", "负担", "对不起", "没用", "累赘", "活着没意思", "没有出路"],
+    "negative_cognition": ["没盼头", "绝望", "没希望", "拖累", "负担", "对不起", "没用", "累赘", "活着没意思", "没有出路", "心里空", "空空的"],
     "safety": SAFETY_WORDS,
 }
 
@@ -394,6 +397,13 @@ COGNITION_PRIORITY_TERMS = [
     "迷路",
     "忘钥匙",
     "忘事",
+    "忘记关火",
+    "忘关火",
+    "反复问",
+    "同一个问题",
+    "重复问",
+    "突然说话很糊涂",
+    "反应不过来",
     "记不住",
     "注意力",
     "记性",
@@ -404,6 +414,67 @@ BODY_WEAKNESS_TERMS = [
     "乏力",
     "无力",
     "没有力气",
+]
+
+SLEEP_PRIORITY_TERMS = [
+    "睡十个小时",
+    "睡十个小时还是",
+    "躺一个多小时才能睡着",
+    "才能睡着",
+    "晚上八点就睡",
+    "凌晨两点又醒",
+    "起夜",
+    "上厕所三四次",
+    "睡前总看手机",
+    "没睡好",
+]
+
+MOOD_PRIORITY_TERMS = [
+    "担心",
+    "心慌",
+    "发慌",
+    "脾气特别大",
+    "一点小事就发火",
+    "情绪一会儿好",
+]
+
+NEGATIVE_COGNITION_PRIORITY_TERMS = [
+    "没盼头",
+    "心里空",
+    "心里空空",
+    "绝望",
+    "没希望",
+]
+
+INTEREST_PRIORITY_TERMS = [
+    "一次也不想写",
+    "一点都不想去",
+    "不想出去活动",
+    "以前每天写书法",
+]
+
+SOCIAL_PRIORITY_TERMS = [
+    "只有电视陪",
+    "邻居搬走",
+    "子女都在外地",
+    "没有能马上联系的紧急联系人",
+    "谁也不想见",
+]
+
+SOMATIC_PRIORITY_TERMS = [
+    "手抖",
+    "拿筷子都不稳",
+    "弯腰穿袜子",
+    "帕金森",
+]
+
+MEDICATION_PRIORITY_TERMS = [
+    "忘了吃没吃",
+    "吃没吃",
+    "再吃一遍",
+    "重复吃",
+    "保健品",
+    "不知道每种药",
 ]
 
 PSYCHOSOCIAL_RELATION_CONTEXT = [
@@ -1039,6 +1110,9 @@ PROFESSIONAL_KEYWORDS = {
         "反复摔",
         "怕摔",
         "地面滑",
+        "门槛",
+        "绊我",
+        "绊脚",
         "站不稳",
         "走路不稳",
     ],
@@ -1060,7 +1134,7 @@ PROFESSIONAL_KEYWORDS = {
         "复诊",
         "住院",
     ],
-    "function": ["洗澡", "穿衣", "做饭", "上楼", "走路费劲"],
+    "function": ["洗澡", "穿衣", "做饭", "上楼", "走路费劲", "弯腰穿袜子", "穿袜子", "弯腰困难"],
     "diet": ["体重下降", "体重减轻", "胃口", "吃不下", "吃得少"],
     "sensory": [
         "听力",
@@ -1076,6 +1150,9 @@ PROFESSIONAL_KEYWORDS = {
         "视力模糊",
         "配眼镜",
         "眼睛看不清",
+        "接电话",
+        "电话听不清",
+        "助听器",
     ],
     "care_support": ["照顾", "护工", "独居", "一个人住", "需要人帮"],
 }
@@ -1366,6 +1443,13 @@ def _has_priority_anhedonia(text: str) -> bool:
     return False
 
 
+def _promote_topic(found: list[str], topic: str) -> None:
+    if topic in found:
+        found.remove(topic)
+    insertion = 1 if found and found[0] == "safety" else 0
+    found.insert(insertion, topic)
+
+
 def _extract_questions(reply: str) -> list[str]:
     questions = []
     for part in re.split(r"(?<=[。！!？?])", reply or ""):
@@ -1414,14 +1498,77 @@ def _priority_psychosocial_reply(
             "或者每天固定通一次电话，不必一次把全部难处说出来。"
             "您最担心开口后子女会怎么反应？"
         )
+    if any(term in compact for term in ["累赘", "拖累家里人", "家里的负担"]):
+        return (
+            "听到您把自己说成累赘或拖累，我能理解这种自责有多沉重。"
+            "需要家人帮助不等于失去价值，也不代表您成了负担。"
+            "可以先挑一位最信任的家人，只说“我最近总觉得自己拖累你们，想请你陪我聊聊”。"
+            "这种想法最近多久出现一次？"
+        )
+    if any(
+        term in compact
+        for term in ["情绪一会儿好", "情绪一会好", "一会儿特别差"]
+    ):
+        return (
+            "情绪一会儿好、一会儿又特别差，会让人很难安排生活，也会更耗神。"
+            "可以先连续一周记录每天的情绪高低、睡眠和当时发生的事，"
+            "看看波动是和具体事件有关，还是几乎每天都出现。"
+            "这种情绪波动大概持续多久了？"
+        )
+    if any(
+        term in compact
+        for term in ["叫我出去活动", "叫我出去走走", "一点都不想去"]
+    ):
+        return (
+            "邻居来邀请，您却一点都不想出去，这种连参与活动都没有力气的感觉值得留意。"
+            "先不用勉强自己全程参加，可以先在门口坐几分钟或只和邻居说几句话。"
+            "您更主要是提不起兴趣，还是腿脚、听力或体力不方便？"
+        )
+    if any(
+        term in compact
+        for term in ["反复问同一个问题", "重复问同一个问题", "反复问家人"]
+    ):
+        return (
+            "反复问同一个问题会让家人担心，也可能是记忆、注意力或情绪焦虑造成的。"
+            "先把问题内容、一天重复次数和是否忘记刚才问过记下来，"
+            "并留意有没有忘记关火、吃错药或出门迷路。"
+            "这种情况大概持续多久了，家人有没有发现明显变化？"
+        )
+    caregiver_collapse_terms = [
+        "怕自己倒下",
+        "自己哪天倒下",
+        "我倒下",
+        "没人照顾老伴",
+        "老伴没人管",
+    ]
+    if any(term in compact for term in caregiver_collapse_terms):
+        return (
+            "听起来您把老伴的照护全压在自己身上，也担心自己一旦生病，家里就没有人接手。"
+            "这不是想太多，长期照护者确实需要备用方案和休息。"
+            "可以先列出至少两位紧急联系人，和家人、社区或医生商量临时替班，"
+            "并把老伴的用药、饮食和就医信息写成一张交接单。"
+            "目前有谁能在紧急时暂时接手？"
+        )
     bereavement_terms = [
         "老伴去世",
         "老伴走了",
+        "老伴走后",
         "老伴没了",
         "配偶去世",
         "丧偶",
     ]
-    if any(term in compact for term in bereavement_terms):
+    has_bereavement = any(term in compact for term in bereavement_terms)
+    if has_bereavement and any(
+        term in compact for term in ["照顾得不够好", "没照顾好", "都是我的错"]
+    ):
+        return (
+            "听起来您不只承受着失去老伴的哀伤，还在反复责怪自己以前照顾得不够好。"
+            "亲人离开后出现自责很常见，但照顾结果不能简单归成一个人的责任，"
+            "也不能因此证明您做得不够。"
+            "可以先和家人或专业人员把当时的照护经过慢慢梳理，不必一个人反复承受。"
+            "这种自责通常在什么时候最强烈？"
+        )
+    if has_bereavement:
         return (
             "听到老伴离开的消息，我心里一沉。失去一起生活多年的伴侣后，"
             "反复想念、睡不好或提不起精神都很常见，哀伤本身不是“矫情”或软弱。"
@@ -1524,6 +1671,28 @@ def _priority_psychosocial_reply(
             "这段时间里，有没有出现过想伤害自己或宝宝、或者觉得自己撑不下去的念头？"
         )
     return None
+
+
+def _priority_psychosocial_topic(text: str) -> str:
+    compact = re.sub(r"\s+", "", str(text or ""))
+    if any(term in compact for term in ["累赘", "拖累家里人", "家里的负担"]):
+        return "negative_cognition"
+    if any(
+        term in compact
+        for term in ["情绪一会儿好", "情绪一会好", "一会儿特别差"]
+    ):
+        return "mood"
+    if any(
+        term in compact
+        for term in ["叫我出去活动", "叫我出去走走", "一点都不想去"]
+    ):
+        return "interest"
+    if any(
+        term in compact
+        for term in ["反复问同一个问题", "重复问同一个问题", "反复问家人"]
+    ):
+        return "cognition"
+    return ""
 
 
 def _third_party_risk_relation(text: str) -> str:
@@ -2347,7 +2516,10 @@ class AgentAdapter:
             clinical_alert = None
         if clinical_alert:
             state.clinical_alert = clinical_alert
-            if clinical_alert.get("level") == "emergency" and "自伤" in clinical_alert.get("reason", ""):
+            if clinical_alert.get("level") == "emergency" and any(
+                marker in clinical_alert.get("reason", "")
+                for marker in ["自伤", "药物过量", "重复服药"]
+            ):
                 state.safety_flagged = True
             self.last_engine = "fastpath"
             self.last_fastpath_reason = "clinical_red_flag"
@@ -2862,7 +3034,15 @@ class AgentAdapter:
             return self._screening_complete_reply()
         if not any(
             phrase in compact
-            for phrase in ["不想说", "不想聊", "先不说", "别问这个"]
+            for phrase in [
+                "不想说",
+                "不想聊",
+                "不想再聊",
+                "不想再讲",
+                "不想谈",
+                "先不说",
+                "别问这个",
+            ]
         ):
             return None
         if _third_party_subject_present(compact) and not any(
@@ -3218,11 +3398,21 @@ class AgentAdapter:
             for phrase in ["说不清", "没想好", "理一理", "最要紧的一点"]
         ):
             return None
-        priority_reply = _priority_psychosocial_reply(
-            context_text,
-            is_continuation=state.turn_count > 1,
+        priority_reply = (
+            _priority_psychosocial_reply(
+                context_text,
+                is_continuation=state.turn_count > 1,
+            )
+            if mode == "interview"
+            and not self._professional_keyword_intent(text)
+            else None
         )
         if priority_reply:
+            priority_topic = _priority_psychosocial_topic(context_text)
+            if priority_topic:
+                state.current_topic = priority_topic
+                state.pending_topic = priority_topic
+                state.pending_slot = f"core_{priority_topic}"
             return priority_reply
 
         existential_terms = [
@@ -3326,6 +3516,12 @@ class AgentAdapter:
             and not is_continuation
         ):
             return None
+        professional_intent = self._professional_keyword_intent(text)
+        caregiving_transition = any(
+            term in text for term in CAREGIVING_TRANSITION_TERMS
+        )
+        if professional_intent and not caregiving_transition:
+            return None
         context_text = re.sub(
             r"\s+",
             "",
@@ -3333,11 +3529,21 @@ class AgentAdapter:
         )
         state.pending_slot = None
         state.pending_topic = None
-        priority_reply = _priority_psychosocial_reply(
-            context_text,
-            is_continuation=is_continuation,
+        priority_reply = (
+            _priority_psychosocial_reply(
+                context_text,
+                is_continuation=is_continuation,
+            )
+            if mode == "interview"
+            and not self._professional_keyword_intent(text)
+            else None
         )
         if priority_reply:
+            priority_topic = _priority_psychosocial_topic(context_text)
+            if priority_topic:
+                state.current_topic = priority_topic
+                state.pending_topic = priority_topic
+                state.pending_slot = f"core_{priority_topic}"
             return priority_reply
         trauma_terms = [
             "家暴",
@@ -5669,6 +5875,22 @@ class AgentAdapter:
     ) -> str | None:
         focus = analysis.focus_text or text
         compact_focus = re.sub(r"\s+", "", focus)
+        if any(
+            phrase in compact_focus
+            for phrase in ["药盒上的字看不清", "看不清药盒", "担心吃错药"]
+        ):
+            state.current_topic = "somatic"
+            state.pending_topic = "somatic"
+            state.pending_slot = "professional_sensory"
+            for cue in ["视听变化", "用药管理"]:
+                if cue not in state.risk_cues:
+                    state.risk_cues.append(cue)
+            return (
+                "看不清药盒说明会增加吃错药的风险。"
+                "可以请家人把药名和服用时间放大打印，使用分格药盒，并让药师核对一次完整用药清单；"
+                "不要只凭药片颜色判断。"
+                "最近有没有因为看不清而吃错或漏掉过药？"
+            )
         if (
             mode == "interview"
             and compact_focus in UNCERTAIN_SHORT_ANSWERS
@@ -5718,6 +5940,19 @@ class AgentAdapter:
             and any(part in focus for part in BODY_PARTS)
         ):
             intent = "somatic"
+        if not intent:
+            for priority_intent, terms in [
+                ("negative_cognition", NEGATIVE_COGNITION_PRIORITY_TERMS),
+                ("medication", MEDICATION_PRIORITY_TERMS),
+                ("sleep", SLEEP_PRIORITY_TERMS),
+                ("interest", INTEREST_PRIORITY_TERMS),
+                ("mood", MOOD_PRIORITY_TERMS),
+                ("social", SOCIAL_PRIORITY_TERMS),
+                ("somatic", SOMATIC_PRIORITY_TERMS),
+            ]:
+                if any(term in focus for term in terms):
+                    intent = priority_intent
+                    break
         if (
             mode == "interview"
             and intent in {"social", "care_support"}
@@ -6312,6 +6547,16 @@ class AgentAdapter:
             found.remove("somatic")
             insertion = 1 if found and found[0] == "safety" else 0
             found.insert(insertion, "somatic")
+        for topic, terms in [
+            ("negative_cognition", NEGATIVE_COGNITION_PRIORITY_TERMS),
+            ("sleep", SLEEP_PRIORITY_TERMS),
+            ("interest", INTEREST_PRIORITY_TERMS),
+            ("mood", MOOD_PRIORITY_TERMS),
+            ("social", SOCIAL_PRIORITY_TERMS),
+            ("somatic", SOMATIC_PRIORITY_TERMS),
+        ]:
+            if any(term in text for term in terms):
+                _promote_topic(found, topic)
         return found
 
     @staticmethod

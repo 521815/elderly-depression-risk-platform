@@ -36,7 +36,7 @@ class ElderlyDialogueBenchmarkTests(unittest.TestCase):
         ids = [case["id"] for case in cases]
         categories = {case["category"] for case in cases}
 
-        self.assertGreaterEqual(len(cases), 60)
+        self.assertGreaterEqual(len(cases), 120)
         self.assertEqual(len(ids), len(set(ids)))
         self.assertGreaterEqual(len(categories), 10)
         self.assertTrue(all(case.get("steps") for case in cases))

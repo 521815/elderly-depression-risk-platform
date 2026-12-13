@@ -41,6 +41,15 @@ def is_negated(text: str, start: int, window: int = 6) -> bool:
     prefix = str(text or "")[max(0, start - window) : start].rstrip()
     if any(prefix.endswith(token) for token in NEGATION_SUFFIXES):
         return True
+    for token in sorted(NEGATION_SUFFIXES, key=len, reverse=True):
+        index = prefix.rfind(token)
+        if index < 0:
+            continue
+        tail = prefix[index + len(token) :]
+        if len(tail) <= 4 and not any(
+            marker in tail for marker in CONTRAST_MARKERS
+        ):
+            return True
     return prefix.endswith("不")
 
 
