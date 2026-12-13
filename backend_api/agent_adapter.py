@@ -1536,11 +1536,13 @@ class AgentAdapter:
         model: str = os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
         base_url: str | None = os.getenv("OPENAI_BASE_URL"),
         temperature: float = 0.35,
+        enable_local_rewrite: bool = False,
     ) -> None:
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.model = model
         self.base_url = base_url or None
         self.temperature = temperature
+        self.enable_local_rewrite = enable_local_rewrite
         self._sessions: dict[str, InterviewState] = {}
         self._client = None
         self._client_error: str | None = None
@@ -1808,6 +1810,21 @@ class AgentAdapter:
                         state.last_user_text,
                     )
         reply = self._ensure_detail_grounding(state, reply, mode)
+        if (
+            self.enable_local_rewrite
+            and not state.safety_flagged
+            and not any(
+                term in reply
+                for term in ["120", "110", "12356", "自杀", "自伤", "当前安全"]
+            )
+            and 30 <= len(re.sub(r"\s+", "", reply)) <= 320
+        ):
+            try:
+                from elderly_depression.local_rewriter import rewrite_draft
+
+                reply = rewrite_draft(state.last_user_text, reply)
+            except Exception:
+                pass
         self._align_pending_slot_with_reply(state, reply)
         state.last_reply = reply
         state.last_route = self.last_fastpath_reason

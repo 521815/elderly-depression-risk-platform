@@ -1,0 +1,3 @@
+# Apple Silicon local dialogue model runtime
+mlx-lm>=0.25
+torch
