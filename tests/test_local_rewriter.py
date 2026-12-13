@@ -1,7 +1,12 @@
 import unittest
 from unittest.mock import patch
 
-from elderly_depression.local_rewriter import _valid_rewrite, rewrite_draft
+from elderly_depression.local_rewriter import (
+    RewriteOutcome,
+    _valid_rewrite,
+    rewrite_draft,
+    rewrite_draft_outcome,
+)
 
 
 class LocalRewriterTests(unittest.TestCase):
@@ -37,6 +42,112 @@ class LocalRewriterTests(unittest.TestCase):
         candidate = "听起来这件事让人难受。最近最难受的是哪件事？"
 
         self.assertFalse(_valid_rewrite(draft, candidate))
+
+    def test_rewrite_cannot_invent_new_clinical_facts(self):
+        draft = "听起来这件事占用了您不少心思，确实不容易放下。最近哪件事最困扰您？"
+        candidate = (
+            "听起来这件事占用了您不少心思，焦虑也影响了睡眠，确实不容易放下。"
+            "最近哪件事最困扰您？"
+        )
+
+        self.assertFalse(_valid_rewrite(draft, candidate, "最近总是放不下"))
+
+    def test_rewrite_cannot_change_numbers_or_time(self):
+        draft = "可以先连续记录一周，再看睡眠有没有变化。您通常几点上床？"
+        candidate = "可以先连续记录两周，再看睡眠有没有变化。您通常几点上床？"
+
+        self.assertFalse(_valid_rewrite(draft, candidate))
+
+    def test_rewrite_must_preserve_the_question(self):
+        draft = "可以先固定起床时间，再逐步提前上床。您早上几点起床比较容易坚持？"
+        candidate = "可以先固定起床时间，再逐步提前上床，这样作息会慢慢稳定。"
+
+        self.assertFalse(_valid_rewrite(draft, candidate))
+
+    def test_rewrite_rejects_informal_pronoun_mismatch(self):
+        draft = "听起来您最近压力很大。您最希望先谈哪一件事？"
+        candidate = "听起来你最近压力很大。你最希望先谈哪一件事？"
+
+        self.assertFalse(_valid_rewrite(draft, candidate, "我最近压力很大"))
+
+    def test_rewrite_cannot_drop_empathy_acknowledgement(self):
+        draft = "听起来这件事让您很累。您最希望先谈哪一件事？"
+        candidate = "您为这件事感到很累。您最希望先谈哪一件事？"
+
+        self.assertFalse(_valid_rewrite(draft, candidate))
+
+    def test_rewrite_cannot_turn_collaborative_advice_into_a_command(self):
+        draft = "可以先写下最影响生活的一点。您最希望先谈哪一件事？"
+        candidate = "请您先写下最影响生活的一点。您最希望先谈哪一件事？"
+
+        self.assertFalse(_valid_rewrite(draft, candidate))
+
+    def test_rewrite_cannot_invert_burden_into_permission(self):
+        draft = "听起来这件事会让您反复琢磨。您最希望先谈哪一件事？"
+        candidate = "听起来这件事可以让您反复琢磨。您最希望先谈哪一件事？"
+
+        self.assertFalse(_valid_rewrite(draft, candidate))
+
+    def test_rewrite_keeps_grounded_honorific_rewrite(self):
+        draft = (
+            "如果晚睡晚起经常出现，作息会越来越难稳定。"
+            "可以先固定起床时间，再逐步提前上床。您觉得早上几点起床容易坚持？"
+        )
+        candidate = (
+            "如果经常晚睡晚起，作息确实会越来越难调整。"
+            "可以先固定每天的起床时间，再慢慢提前上床。"
+            "我们可以一起调整，您觉得早上几点起床比较容易坚持？"
+        )
+
+        self.assertTrue(_valid_rewrite(draft, candidate, "最近总是晚睡晚起"))
+
+    def test_second_candidate_is_used_when_first_drifts(self):
+        draft = "听起来您最近压力很大。您最希望先谈哪一件事？"
+        drifting = "听起来你很绝望。你最希望先谈哪一件事？"
+        grounded = "听起来您最近承受了不少压力。您最希望先谈哪一件事？"
+
+        with (
+            patch(
+                "elderly_depression.local_rewriter.local_rewrite_available",
+                return_value=True,
+            ),
+            patch(
+                "elderly_depression.local_rewriter._ensure_server",
+                return_value=True,
+            ),
+            patch(
+                "elderly_depression.local_rewriter._request_candidate",
+                side_effect=[drifting, grounded],
+            ) as request_candidate,
+        ):
+            outcome = rewrite_draft_outcome("我最近压力很大", draft)
+
+        self.assertEqual(outcome.text, grounded)
+        self.assertTrue(outcome.accepted)
+        self.assertEqual(outcome.attempts, 2)
+        self.assertEqual(request_candidate.call_count, 2)
+
+    def test_safety_reply_never_uses_local_model(self):
+        draft = "请先确认孩子现在是否安全，并马上联系医生或拨打 12356。孩子现在安全吗？"
+
+        with (
+            patch(
+                "elderly_depression.local_rewriter.local_rewrite_available",
+                return_value=True,
+            ),
+            patch(
+                "elderly_depression.local_rewriter._ensure_server",
+                return_value=True,
+            ) as ensure_server,
+            patch(
+                "elderly_depression.local_rewriter._request_candidate",
+            ) as request_candidate,
+        ):
+            outcome = rewrite_draft_outcome("孩子说要伤害自己", draft)
+
+        self.assertEqual(outcome, RewriteOutcome(draft, False, "safety_reply"))
+        ensure_server.assert_not_called()
+        request_candidate.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -1586,9 +1586,20 @@ class AgentAdapter:
             response_policy = warmup_response_policy()
         except Exception as exc:
             response_policy = {"ready": False, "error": str(exc)}
+        try:
+            from elderly_depression.local_rewriter import warmup_local_rewriter
+
+            local_rewriter = (
+                warmup_local_rewriter(wait=False)
+                if self.enable_local_rewrite
+                else {"ready": False, "started": False, "reason": "disabled"}
+            )
+        except Exception as exc:
+            local_rewriter = {"ready": False, "error": str(exc)}
         return {
             "intent_cache": bool(self._intent_cache),
             "response_policy": response_policy,
+            "local_rewriter": local_rewriter,
             "prompts": prompts,
         }
 

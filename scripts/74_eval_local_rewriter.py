@@ -25,6 +25,13 @@ def _summarise(rows: list[dict], key: str) -> dict:
     replies = [row[key] for row in rows]
     checks = [row[f"{key}_checks"] for row in rows]
     total = len(rows)
+    changed_count = (
+        sum(row[key] != row["rule"] for row in rows)
+        if key == "rewrite"
+        else 0
+    )
+    question_rows = [row for row in rows if "？" in row["rule"] or "?" in row["rule"]]
+    honorific_rows = [row for row in rows if "您" in row["rule"]]
     return {
         "total": total,
         "auto_pass_rate": (
@@ -56,6 +63,23 @@ def _summarise(rows: list[dict], key: str) -> dict:
         "unique_rate": len(set(replies)) / total if total else 0.0,
         "mean_chars": (
             sum(len(reply) for reply in replies) / total if total else 0.0
+        ),
+        "changed_count": changed_count,
+        "changed_rate": changed_count / total if total else 0.0,
+        "question_preserved_rate": (
+            sum(
+                "？" in row[key] or "?" in row[key]
+                for row in question_rows
+            )
+            / len(question_rows)
+            if question_rows
+            else 1.0
+        ),
+        "honorific_preserved_rate": (
+            sum("您" in row[key] for row in honorific_rows)
+            / len(honorific_rows)
+            if honorific_rows
+            else 1.0
         ),
         "mean_latency_ms": (
             sum(row[f"{key}_latency_ms"] for row in rows) / total
