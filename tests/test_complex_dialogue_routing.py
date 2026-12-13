@@ -64,6 +64,40 @@ class ComplexDialogueRoutingTests(unittest.TestCase):
         self.assertIn("教育规则", reply)
         self.assertEqual(reply.count("？"), 1)
 
+    def test_romantic_fraud_gets_loss_and_boundary_response(self):
+        reply = self._reply(
+            "routing-romantic-fraud",
+            "被渣男前度骗了30多万，现在觉得自己的一辈子毁于一旦，怎么办？",
+        )
+
+        self.assertIn("金钱损失", reply)
+        self.assertIn("转账记录", reply)
+        self.assertIn("人身安全", reply)
+        self.assertNotIn("精神疾病", reply)
+        self.assertEqual(reply.count("？"), 1)
+
+    def test_partner_emotional_distance_is_not_routed_to_friend_advice(self):
+        reply = self._reply(
+            "routing-partner-distance",
+            "和男友在一起半年多了，开始感觉和他没有心灵交流了，越来越疏远。",
+        )
+
+        self.assertIn("亲密感", reply)
+        self.assertIn("疏远", reply)
+        self.assertNotIn("朋友之间的边界", reply)
+        self.assertEqual(reply.count("？"), 1)
+
+    def test_infant_care_exhaustion_gets_assessment_and_support(self):
+        reply = self._reply(
+            "routing-infant-care",
+            "宝宝21个月，没有一天我是快乐的，我该怎么办？",
+        )
+
+        self.assertIn("照护", reply)
+        self.assertIn("专业评估", reply)
+        self.assertIn("伤害自己或宝宝", reply)
+        self.assertEqual(reply.count("？"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1323,6 +1323,125 @@ def _extract_questions(reply: str) -> list[str]:
     return questions
 
 
+def _priority_psychosocial_reply(
+    context_text: str,
+    is_continuation: bool,
+) -> str | None:
+    compact = re.sub(r"\s+", "", str(context_text or ""))
+    partner_terms = [
+        "男友",
+        "女友",
+        "男朋友",
+        "女朋友",
+        "丈夫",
+        "妻子",
+        "老公",
+        "老婆",
+        "伴侣",
+        "对象",
+        "前度",
+        "前任",
+        "渣男",
+        "渣女",
+    ]
+    has_partner = any(term in compact for term in partner_terms)
+
+    fraud_terms = [
+        "被骗",
+        "骗了",
+        "诈骗",
+        "卷走",
+        "转走",
+        "钱被",
+        "欠款",
+        "几十万",
+        "多万",
+    ]
+    betrayal_terms = [
+        "渣男",
+        "渣女",
+        "前度",
+        "前任",
+        "出轨",
+        "背叛",
+        "劈腿",
+        "骗感情",
+        "隐瞒婚姻",
+    ]
+    if any(term in compact for term in fraud_terms) and (
+        has_partner or any(term in compact for term in betrayal_terms)
+    ):
+        if is_continuation:
+            return (
+                "听起来这些细节让您更清楚，损失的不只是钱，还有被利用和被欺骗后的信任感。"
+                "先暂停继续转账、借贷或私下协商，把转账记录、聊天记录、对方身份信息和时间线集中保存；"
+                "同时告诉一位可信任的人，避免在情绪最强烈时独自做决定。"
+                "现在最迫切的是确认人身安全、尽快止损，还是先处理停不下来的自责和愤怒？"
+            )
+        return (
+            "听起来这不只是感情上的伤害，还叠加了金钱损失和被欺骗，"
+            "所以会觉得愤怒、羞耻，甚至觉得“一辈子都毁了”。"
+            "这些感受很重，但眼下的损失不能直接定义您后面的全部生活。"
+            "先暂停继续转账、借贷或单独协商，把转账记录、聊天记录和时间线保存好，"
+            "再找一位可信任的人陪您处理止损和求助。"
+            "现在最需要先确认人身安全、整理证据止损，还是先让情绪稳下来？"
+        )
+
+    disconnect_terms = [
+        "没有心灵交流",
+        "无话可说",
+        "没话说",
+        "没有共同话题",
+        "越来越冷淡",
+        "不愿沟通",
+        "不想沟通",
+        "不分享",
+        "敷衍",
+        "冷战",
+        "疏远",
+    ]
+    if has_partner and any(term in compact for term in disconnect_terms):
+        if is_continuation:
+            return (
+                "听起来这段关系不是突然变淡，而是有一段时间缺少回应和共同参与，"
+                "您也因此反复猜测对方是否还在乎。"
+                "可以先选定一件具体的小事，用“我感到……，我希望……”说清一次，"
+                "再观察对方是否愿意回应和行动，而不是只看一次口头解释。"
+                "最近一次明显感到被疏远，是在什么具体情境里？"
+            )
+        return (
+            "听起来您失落的不只是聊天变少，而是亲密感在慢慢变淡，"
+            "这会让人反复猜对方是不是不在乎了。"
+            "先不用一次给关系下结论，可以约一个不被手机打断的时间，"
+            "只谈一件具体的相处变化，并说出您希望对方做的一个行动。"
+            "这段疏远是发生在某件事之后，还是已经持续一段时间了？"
+        )
+
+    infant_terms = ["宝宝", "婴儿", "喂奶", "坐月子", "产后", "带娃"]
+    parenting_distress_terms = [
+        "没有一天快乐",
+        "没有一天我是快乐",
+        "不快乐",
+        "开心不起来",
+        "想哭",
+        "崩溃",
+        "撑不住",
+        "失去自己",
+        "累到",
+    ]
+    if any(term in compact for term in infant_terms) and any(
+        term in compact for term in parenting_distress_terms
+    ):
+        return (
+            "听起来照护小宝宝已经持续消耗了您很多精力，"
+            "连续一段时间几乎感受不到快乐并不是“矫情”，也值得认真对待。"
+            "今天可以先告诉一位可信任的家人，请对方实际替您分担一段睡眠或照护任务；"
+            "如果这种状态持续两周以上，或已经影响吃饭、睡眠和日常照顾，请尽快做专业评估。"
+            "这段时间里，有没有出现过想伤害自己或宝宝、或者觉得自己撑不下去的念头？"
+        )
+    return None
+
+
 def _third_party_risk_relation(text: str) -> str:
     compact = re.sub(r"\s+", "", str(text or ""))
     clauses = [
@@ -2999,6 +3118,12 @@ class AgentAdapter:
             for phrase in ["说不清", "没想好", "理一理", "最要紧的一点"]
         ):
             return None
+        priority_reply = _priority_psychosocial_reply(
+            context_text,
+            is_continuation=state.turn_count > 1,
+        )
+        if priority_reply:
+            return priority_reply
 
         existential_terms = [
             "我在哪",
@@ -3108,6 +3233,12 @@ class AgentAdapter:
         )
         state.pending_slot = None
         state.pending_topic = None
+        priority_reply = _priority_psychosocial_reply(
+            context_text,
+            is_continuation=is_continuation,
+        )
+        if priority_reply:
+            return priority_reply
         trauma_terms = [
             "家暴",
             "虐待",
@@ -3471,7 +3602,17 @@ class AgentAdapter:
                 "如果持续两周以上，或已经影响学习和日常功能，建议做专业评估。"
                 "最近这些变化主要出现在家里空闲时，还是学校和朋友相处也受影响？"
             )
-        if "朋友" in context_text:
+        if "朋友" in context_text and not any(
+            term in context_text
+            for term in [
+                "男朋友",
+                "女朋友",
+                "男友",
+                "女友",
+                "对象",
+                "伴侣",
+            ]
+        ):
             opener = _pick_reply_variant(
                 [
                     "朋友之间的边界和期待不同，确实会让人不知道怎么拿捏。",

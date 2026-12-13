@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from elderly_depression.local_rewriter import (
     RewriteOutcome,
+    _polish_draft,
     _valid_rewrite,
     rewrite_draft,
     rewrite_draft_outcome,
@@ -148,6 +149,27 @@ class LocalRewriterTests(unittest.TestCase):
         self.assertEqual(outcome, RewriteOutcome(draft, False, "safety_reply"))
         ensure_server.assert_not_called()
         request_candidate.assert_not_called()
+
+    def test_polish_draft_removes_repeated_opening_without_model(self):
+        draft = "听起来这件事听起来已经占用了不少心思 ，确实不容易放下。。。"
+
+        self.assertEqual(
+            _polish_draft(draft),
+            "听起来这件事已经占用了不少心思，确实不容易放下。",
+        )
+
+    def test_unavailable_model_still_returns_safe_micro_polish(self):
+        draft = "听起来这件事听起来已经占用了不少心思。您最希望先谈哪一件？"
+        with patch(
+            "elderly_depression.local_rewriter.local_rewrite_available",
+            return_value=False,
+        ):
+            result = rewrite_draft("最近总放不下", draft)
+
+        self.assertEqual(
+            result,
+            "听起来这件事已经占用了不少心思。您最希望先谈哪一件？",
+        )
 
 
 if __name__ == "__main__":

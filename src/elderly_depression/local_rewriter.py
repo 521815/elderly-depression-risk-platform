@@ -258,6 +258,17 @@ def _clean_candidate(candidate: str) -> str:
     return text.strip(" \t\r\n\"'“”")
 
 
+def _polish_draft(draft: str) -> str:
+    text = re.sub(r"\s+", " ", str(draft or "")).strip()
+    if not text:
+        return ""
+    text = re.sub(r"听起来([^。！？!?]{1,28})听起来", r"听起来\1", text)
+    text = text.replace("听起来在关系中的", "听起来关系中的")
+    text = re.sub(r"\s+([，。！？；：])", r"\1", text)
+    text = re.sub(r"([，。！？；：])\1+", r"\1", text)
+    return text
+
+
 def _question_clauses(text: str) -> list[str]:
     return [match.group(0).strip() for match in _QUESTION_RE.finditer(str(text or ""))]
 
@@ -432,11 +443,12 @@ def _request_candidate(
 
 
 def rewrite_draft_outcome(user_text: str, draft: str) -> RewriteOutcome:
-    source = str(draft or "")
-    if not source:
-        return RewriteOutcome(source, False, "empty_draft")
-    if any(term in source for term in CRISIS_TERMS):
-        return RewriteOutcome(source, False, "safety_reply")
+    original = str(draft or "")
+    if not original:
+        return RewriteOutcome(original, False, "empty_draft")
+    if any(term in original for term in CRISIS_TERMS):
+        return RewriteOutcome(original, False, "safety_reply")
+    source = _polish_draft(original)
     if not local_rewrite_available() or not _ensure_server():
         return RewriteOutcome(source, False, "server_unavailable")
 
