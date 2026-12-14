@@ -73,6 +73,9 @@ FACT_GROUPS = (
     ("胃口", "食欲", "吃饭", "吃得"),
     ("精力", "疲惫", "累", "耗竭", "乏力"),
     ("注意力", "专注", "分心"),
+    ("反应", "反应变慢", "反应迟钝"),
+    ("找不到词", "找词", "用词"),
+    ("健忘", "忘事", "记性"),
     ("焦虑", "紧张", "恐惧", "害怕", "担心"),
     ("脾气", "发火", "易怒", "烦躁", "生气"),
     ("抑郁", "低落", "难过", "没兴趣", "提不起"),
@@ -117,6 +120,50 @@ def local_rewrite_available() -> bool:
         VENV_PYTHON.exists()
         and MODEL_PATH.exists()
     )
+
+
+def local_runtime_available() -> bool:
+    return local_rewrite_available()
+
+
+def ensure_local_runtime() -> bool:
+    return local_rewrite_available() and _ensure_server()
+
+
+def request_local_completion(
+    messages: list[dict[str, str]],
+    *,
+    temperature: float = 0.2,
+    top_p: float = 0.9,
+    max_tokens: int = 220,
+    timeout: float = REQUEST_TIMEOUT,
+    ensure_server: bool = True,
+) -> str | None:
+    if not local_rewrite_available():
+        return None
+    if ensure_server and not _ensure_server():
+        return None
+    payload = {
+        "messages": messages,
+        "temperature": max(0.0, min(float(temperature), 1.5)),
+        "top_p": max(0.1, min(float(top_p), 1.0)),
+        "max_tokens": max(16, int(max_tokens)),
+    }
+    try:
+        response = requests.post(
+            f"{BASE_URL}/v1/chat/completions",
+            json=payload,
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        return (
+            response.json()
+            .get("choices", [{}])[0]
+            .get("message", {})
+            .get("content", "")
+        )
+    except (requests.RequestException, ValueError, IndexError):
+        return None
 
 
 def warmup_local_rewriter(wait: bool = False) -> dict[str, object]:
@@ -432,27 +479,13 @@ def _request_candidate(
         "不要解释，不要标题，不要项目符号，不要换行，只输出完整改写正文。\n"
         f"草稿：{draft}"
     )
-    payload = {
-        "messages": [{"role": "user", "content": prompt}],
-        "temperature": temperature,
-        "top_p": 0.9,
-        "max_tokens": 220,
-    }
-    try:
-        response = requests.post(
-            f"{BASE_URL}/v1/chat/completions",
-            json=payload,
-            timeout=REQUEST_TIMEOUT,
-        )
-        response.raise_for_status()
-        return (
-            response.json()
-            .get("choices", [{}])[0]
-            .get("message", {})
-            .get("content", "")
-        )
-    except (requests.RequestException, ValueError, IndexError):
-        return None
+    return request_local_completion(
+        [{"role": "user", "content": prompt}],
+        temperature=temperature,
+        top_p=0.9,
+        max_tokens=220,
+        ensure_server=False,
+    )
 
 
 def rewrite_draft_outcome(user_text: str, draft: str) -> RewriteOutcome:

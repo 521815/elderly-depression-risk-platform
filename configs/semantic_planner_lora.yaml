@@ -1,0 +1,23 @@
+model: data/models/Qwen2.5-1.5B-Instruct
+data: data/local_llm_training_semantic_planner
+adapter_path: data/models/qwen2.5-1.5b-semantic-planner-lora
+fine_tune_type: lora
+train: true
+test: false
+seed: 42
+batch_size: 1
+grad_accumulation_steps: 4
+iters: 240
+learning_rate: 0.00005
+max_seq_length: 512
+grad_checkpoint: true
+mask_prompt: true
+save_every: 60
+steps_per_eval: 60
+steps_per_report: 20
+val_batches: 8
+test_batches: 32
+lora_parameters:
+  rank: 8
+  dropout: 0.0
+  scale: 20.0

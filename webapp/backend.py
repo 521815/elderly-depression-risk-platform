@@ -1035,7 +1035,17 @@ def agent_chat(messages: list[dict[str, str]], context: dict, session_id: str | 
     if _LOCAL_AGENT is None:
         from backend_api.agent_adapter import AgentAdapter
 
-        _LOCAL_AGENT = AgentAdapter(enable_local_rewrite=True)
+        _LOCAL_AGENT = AgentAdapter(
+            enable_local_rewrite=True,
+            enable_local_semantics=os.getenv(
+                "LOCAL_LLM_SEMANTIC_ANALYSIS",
+                "1",
+            ) != "0",
+            enable_local_action_rerank=os.getenv(
+                "LOCAL_LLM_ACTION_RERANK",
+                "1",
+            ) != "0",
+        )
         _LOCAL_AGENT.warmup()
     _LOCAL_AGENT.set_api_key(context.get("api_key"))
     reply = _LOCAL_AGENT.chat(messages, context, session_id=session_id)

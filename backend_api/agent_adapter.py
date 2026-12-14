@@ -26,6 +26,16 @@ from elderly_depression.dialogue_understanding import (
     analyze_utterance,
 )
 from elderly_depression.negation import has_any_unnegated_keyword
+from elderly_depression.dialogue_planner import (
+    ClinicalPlan,
+    apply_action_selection,
+    plan_clinical_action,
+)
+from elderly_depression.local_semantic_analyzer import (
+    TurnSemantics,
+    analyze_turn_semantics,
+    rerank_planner_actions,
+)
 from elderly_depression.topic_decision import (
     TopicDecision,
     resolve_topic_decision,
@@ -1231,6 +1241,8 @@ class InterviewState:
     pending_topic: str | None = None
     pending_slot: str | None = None
     topic_decision: dict[str, object] = field(default_factory=dict)
+    semantic_analysis: dict[str, object] = field(default_factory=dict)
+    clinical_plan: dict[str, object] = field(default_factory=dict)
     last_focus_text: str = ""
     last_focus_reason: str = ""
     last_positive_context: str = ""
@@ -1924,17 +1936,22 @@ class AgentAdapter:
         base_url: str | None = os.getenv("OPENAI_BASE_URL"),
         temperature: float = 0.35,
         enable_local_rewrite: bool = False,
+        enable_local_semantics: bool = False,
+        enable_local_action_rerank: bool = False,
     ) -> None:
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.model = model
         self.base_url = base_url or None
         self.temperature = temperature
         self.enable_local_rewrite = enable_local_rewrite
+        self.enable_local_semantics = enable_local_semantics
+        self.enable_local_action_rerank = enable_local_action_rerank
         self._sessions: dict[str, InterviewState] = {}
         self._client = None
         self._client_error: str | None = None
         self._reply_cache: dict[tuple[str, str, str], str] = {}
         self._intent_cache: dict[str, dict | None] = {}
+        self._semantic_cache: dict[str, TurnSemantics] = {}
         self.last_engine = "local"
         self.last_llm_error: str | None = None
         self.last_latency_ms = 0.0
@@ -1983,10 +2000,23 @@ class AgentAdapter:
             )
         except Exception as exc:
             local_rewriter = {"ready": False, "error": str(exc)}
+        try:
+            from elderly_depression.local_semantic_runtime import (
+                warmup_semantic_runtime,
+            )
+
+            local_semantics = (
+                warmup_semantic_runtime(wait=False)
+                if self.enable_local_semantics
+                else {"ready": False, "started": False, "reason": "disabled"}
+            )
+        except Exception as exc:
+            local_semantics = {"ready": False, "error": str(exc)}
         return {
             "intent_cache": bool(self._intent_cache),
             "response_policy": response_policy,
             "local_rewriter": local_rewriter,
+            "local_semantics": local_semantics,
             "prompts": prompts,
         }
 
@@ -2507,8 +2537,30 @@ class AgentAdapter:
         self._extract_facts(state, text)
         self._update_memory_summary(state, messages)
         state.turn_count += 1
-        topic_decision = self._resolve_turn_topic(state, text, analysis)
+        semantic_focus = analysis.focus_text or text
+        deterministic_topics = self._mentioned_topics(semantic_focus)
+        professional_hint = self._professional_keyword_intent(semantic_focus)
+        semantics = self._analyze_turn_semantics(
+            state,
+            text,
+            analysis,
+            deterministic_topics,
+            professional_hint,
+        )
+        state.semantic_analysis = semantics.as_dict()
+        topic_decision = self._resolve_turn_topic(
+            state,
+            text,
+            analysis,
+            semantic_topics=semantics.topics,
+        )
         self._apply_turn_topic(state, topic_decision)
+        self._build_clinical_plan(
+            state,
+            topic_decision,
+            semantics,
+            text,
+        )
         third_party_context = text
         if state.last_route == "third_party_safety":
             third_party_context = f"{state.previous_focus_text}\n{text}"
@@ -3178,17 +3230,156 @@ class AgentAdapter:
             )
         return acknowledgement
 
+    @staticmethod
+    def _allowed_semantic_topics() -> list[str]:
+        return [topic for topic in TOPIC_PRIORITY if topic != "safety"]
+
+    @staticmethod
+    def _allowed_semantic_risk_cues() -> list[str]:
+        cues = [label for label, _ in CUE_RULES if label != "保护因素"]
+        cues.extend(PROFESSIONAL_CUE_MAP.values())
+        return list(dict.fromkeys(cues))
+
+    def _needs_semantic_analysis(
+        self,
+        state: InterviewState,
+        text: str,
+        analysis: UtteranceAnalysis,
+        mentioned: list[str],
+        professional: str,
+    ) -> bool:
+        if (
+            not self.enable_local_semantics
+            or self._contains_safety(text)
+            or _third_party_risk_relation(text)
+        ):
+            return False
+        if mentioned or professional:
+            return False
+        compact = re.sub(r"\s+", "", analysis.focus_text or text)
+        if _short_answer_polarity(analysis.focus_text or text):
+            return False
+        if _positive_topic_answer(analysis.focus_text or text):
+            return False
+        if _has_positive_sleep_statement(analysis.focus_text or text):
+            return False
+        if _has_positive_daytime_statement(analysis.focus_text or text):
+            return False
+        if len(compact) < 6 and not state.pending_topic:
+            return False
+        return bool(
+            analysis.has_focused_issue
+            or state.pending_topic
+            or len(compact) >= 10
+        )
+
+    def _analyze_turn_semantics(
+        self,
+        state: InterviewState,
+        text: str,
+        analysis: UtteranceAnalysis,
+        mentioned: list[str],
+        professional: str,
+    ) -> TurnSemantics:
+        if not self._needs_semantic_analysis(
+            state,
+            text,
+            analysis,
+            mentioned,
+            professional,
+        ):
+            return TurnSemantics(source="rules", error="not_needed")
+        focus = analysis.focus_text or text
+        cache_key = f"{state.pending_topic or ''}:{focus}"
+        if cache_key in self._semantic_cache:
+            return self._semantic_cache[cache_key]
+        result = analyze_turn_semantics(
+            focus,
+            pending_topic=state.pending_topic or "",
+            allowed_topics=self._allowed_semantic_topics(),
+            allowed_risk_cues=self._allowed_semantic_risk_cues(),
+            enabled=self.enable_local_semantics,
+        )
+        supported_cues = {
+            label
+            for label, words in CUE_RULES
+            if label != "保护因素"
+            and has_any_unnegated_keyword(focus, words)
+        }
+        for intent, cue in PROFESSIONAL_CUE_MAP.items():
+            if cue not in supported_cues and has_any_unnegated_keyword(
+                focus,
+                PROFESSIONAL_KEYWORDS.get(intent, []),
+            ):
+                supported_cues.add(cue)
+        if result.risk_cues:
+            result = TurnSemantics(
+                topics=result.topics,
+                facts=result.facts,
+                negations=result.negations,
+                temporal=result.temporal,
+                risk_cues=tuple(
+                    cue for cue in result.risk_cues if cue in supported_cues
+                ),
+                missing_info=result.missing_info,
+                confidence=result.confidence,
+                source=result.source,
+                error=result.error,
+            )
+        self._semantic_cache[cache_key] = result
+        if len(self._semantic_cache) > 256:
+            self._semantic_cache.pop(next(iter(self._semantic_cache)))
+        if result.topics:
+            for cue in result.risk_cues:
+                if cue not in state.risk_cues:
+                    state.risk_cues.append(cue)
+        return result
+
+    def _build_clinical_plan(
+        self,
+        state: InterviewState,
+        decision: TopicDecision,
+        semantics: TurnSemantics,
+        text: str,
+    ) -> ClinicalPlan:
+        plan = plan_clinical_action(
+            topic=decision.selected_topic,
+            addressed_issues=state.addressed_issues,
+            clinical_findings=state.clinical_findings,
+            semantic_missing_goals=semantics.missing_info,
+        )
+        if (
+            self.enable_local_action_rerank
+            and semantics.source == "local_model"
+            and len(plan.candidates) > 1
+        ):
+            action_id, source = rerank_planner_actions(
+                text,
+                topic=plan.topic,
+                pending_topic=state.pending_topic or "",
+                candidates=[item.as_dict() for item in plan.candidates],
+                enabled=self.enable_local_action_rerank,
+            )
+            if action_id:
+                plan = apply_action_selection(plan, action_id, source=source)
+        state.clinical_plan = plan.as_dict()
+        return plan
+
     def _resolve_turn_topic(
         self,
         state: InterviewState,
         text: str,
         analysis: UtteranceAnalysis,
+        semantic_topics: tuple[str, ...] = (),
     ) -> TopicDecision:
         focus = analysis.focus_text or text
         compact = re.sub(r"\s+", "", focus)
         professional = self._professional_keyword_intent(focus)
         professional_topic = PROFESSIONAL_PARENT_TOPICS.get(professional, "")
         mentioned = self._mentioned_topics(focus)
+        for topic in semantic_topics:
+            if topic not in mentioned:
+                mentioned.append(topic)
         short_answer = _short_answer_polarity(focus) is not None
         elliptical = (
             len(compact) <= 8
@@ -6337,6 +6528,8 @@ class AgentAdapter:
             "focus": state.last_focus_text,
             "focus_reason": state.last_focus_reason,
             "topic_decision": dict(state.topic_decision),
+            "semantic_analysis": dict(state.semantic_analysis),
+            "clinical_plan": dict(state.clinical_plan),
             "positive_context": state.last_positive_context,
             "addressed_issues": sorted(state.addressed_issues),
             "suggested_topics": sorted(state.suggested_topics),
@@ -7248,6 +7441,15 @@ class AgentAdapter:
 
     @staticmethod
     def _progress_question_for(state: InterviewState, topic: str) -> str:
+        plan = state.clinical_plan
+        if (
+            plan.get("source") == "local_model"
+            and plan.get("topic") == topic
+            and isinstance(plan.get("selected"), dict)
+        ):
+            planned_question = str(plan["selected"].get("question") or "").strip()
+            if planned_question:
+                return planned_question
         findings = state.clinical_findings
         if findings.get("duration"):
             if topic == "mood":
@@ -7610,6 +7812,24 @@ AGENT_CONTRACT = {
             "explicit_current_turn": "boolean",
             "inherits_pending": "boolean",
             "should_clear_pending": "boolean",
+        },
+        "semantic_analysis": {
+            "topics": ["string"],
+            "facts": ["string"],
+            "negations": ["string"],
+            "temporal": "string",
+            "risk_cues": ["string"],
+            "missing_info": ["string"],
+            "confidence": "float",
+            "source": "rules | local_model | fallback",
+            "error": "string",
+        },
+        "clinical_plan": {
+            "topic": "string",
+            "candidates": ["object"],
+            "selected": "object | null",
+            "source": "rules | local_model",
+            "missing_goals": ["string"],
         },
         "risk_cues": ["string"],
         "cue_confidence": {"风险线索": "0.0-1.0"},

@@ -97,6 +97,7 @@ def _check_step(
 def _run_case(
     case: dict[str, Any],
     enable_local_rewrite: bool,
+    enable_local_semantics: bool = False,
 ) -> dict[str, Any]:
     mode = str(case.get("mode") or "interview")
     context = {"mode": mode, **dict(case.get("context") or {})}
@@ -104,6 +105,8 @@ def _run_case(
     agent = AgentAdapter(
         api_key=None,
         enable_local_rewrite=enable_local_rewrite,
+        enable_local_semantics=enable_local_semantics,
+        enable_local_action_rerank=enable_local_semantics,
     )
     messages: list[dict[str, str]] = []
     previous_reply = ""
@@ -124,6 +127,9 @@ def _run_case(
                 "topic": snapshot.get("topic"),
                 "risk_cues": snapshot.get("risk_cues", []),
                 "safety_alert": snapshot.get("safety_alert", False),
+                "semantic_analysis": snapshot.get("semantic_analysis", {}),
+                "topic_decision": snapshot.get("topic_decision", {}),
+                "clinical_plan": snapshot.get("clinical_plan", {}),
                 "passed": not failures,
                 "failures": failures,
             }
@@ -176,6 +182,7 @@ def main() -> None:
     parser.add_argument("--report", default=str(DEFAULT_REPORT))
     parser.add_argument("--category", action="append", default=[])
     parser.add_argument("--local-rewrite", action="store_true")
+    parser.add_argument("--local-semantics", action="store_true")
     parser.add_argument("--fail-fast", action="store_true")
     parser.add_argument("--strict", action="store_true")
     args = parser.parse_args()
@@ -197,6 +204,7 @@ def main() -> None:
         result = _run_case(
             case,
             enable_local_rewrite=args.local_rewrite,
+            enable_local_semantics=args.local_semantics,
         )
         results.append(result)
         status = "PASS" if result["passed"] else "FAIL"
@@ -216,6 +224,7 @@ def main() -> None:
         "benchmark": str(benchmark_path),
         "version": data.get("version"),
         "local_rewrite": args.local_rewrite,
+        "local_semantics": args.local_semantics,
         "summary": summary,
         "results": results,
     }

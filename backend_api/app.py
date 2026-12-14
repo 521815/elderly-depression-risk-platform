@@ -32,7 +32,17 @@ from backend_api.agent_adapter import AGENT_CONTRACT, AgentAdapter
 from backend_api import jobs as job_runner
 
 app = Flask(__name__)
-agent = AgentAdapter(enable_local_rewrite=True)
+agent = AgentAdapter(
+    enable_local_rewrite=True,
+    enable_local_semantics=os.getenv(
+        "LOCAL_LLM_SEMANTIC_ANALYSIS",
+        "1",
+    ) != "0",
+    enable_local_action_rerank=os.getenv(
+        "LOCAL_LLM_ACTION_RERANK",
+        "1",
+    ) != "0",
+)
 agent.warmup()
 _BACKEND_STARTED_AT = datetime.now(timezone.utc).isoformat()
 ALLOWED_ORIGINS = {"http://localhost:8501", "http://127.0.0.1:8501"}

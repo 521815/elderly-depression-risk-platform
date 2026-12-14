@@ -62,6 +62,12 @@ class LocalRewriterTests(unittest.TestCase):
         self.assertFalse(_valid_rewrite(anger_draft, anger_candidate))
         self.assertFalse(_valid_rewrite(orthostatic_draft, orthostatic_candidate))
 
+    def test_rewrite_cannot_replace_specific_cognitive_changes_with_generic_forgetfulness(self):
+        draft = "反应变慢，说话时经常找不到词，需要排查认知变化。"
+        candidate = "听起来您最近比较健忘，需要排查认知变化。"
+
+        self.assertFalse(_valid_rewrite(draft, candidate))
+
     def test_rewrite_cannot_change_numbers_or_time(self):
         draft = "可以先连续记录一周，再看睡眠有没有变化。您通常几点上床？"
         candidate = "可以先连续记录两周，再看睡眠有没有变化。您通常几点上床？"
