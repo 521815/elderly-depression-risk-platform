@@ -466,6 +466,15 @@ def build_sleep_response(
     full_text = str(text or "")
     focus = focus_text or full_text
     context = positive_context or text
+    if any(
+        term in focus
+        for term in ["睡不够", "睡觉睡不够", "睡不醒", "睡眠不足"]
+    ):
+        return (
+            "“睡不够”要先分清是睡眠时间太短、夜里总被打断，还是睡够时长仍然不解乏。"
+            "可以先连续记录一周的上床时间、起床时间、夜醒或起夜次数，以及白天是否困倦。"
+            "您更接近睡得时间短，还是睡着了也总醒、醒来仍没恢复？"
+        )
     if "皮质醇" in full_text:
         return (
             "运动后皮质醇短时升高是常见生理反应，不能只凭这个判断皮质醇异常，"
@@ -655,6 +664,15 @@ def build_policy_response(
             "不能简单说成“性格变了”。"
             "可以先记录发火前发生了什么、当时睡得好不好，以及事后是否后悔或更疲惫。"
             "这种变化大概持续多久了？"
+        )
+    if topic == "sleep" and any(
+        term in compact
+        for term in ["睡不够", "睡觉睡不够", "睡不醒", "睡眠不足"]
+    ):
+        return (
+            "“睡不够”要先分清是睡眠时间太短、夜里总被打断，还是睡够时长仍然不解乏。"
+            "可以先连续记录一周的上床时间、起床时间、夜醒或起夜次数，以及白天是否困倦。"
+            "您更接近睡得时间短，还是睡着了也总醒、醒来仍没恢复？"
         )
     if topic == "sleep" and any(
         term in compact for term in ["睡十个小时", "睡十几个小时", "还是特别累"]

@@ -57,6 +57,44 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertIn("血压", second)
         self.assertNotIn("夜里反复醒来", second)
 
+    def test_sleep_not_enough_preempts_pending_interest_question(self):
+        agent = AgentAdapter(api_key=None)
+        session = "scenario-interest-to-sleep-short"
+        context = {
+            "mode": "interview",
+            "age": 74,
+            "gender": "female",
+            "comorbidity_count": 2,
+            "scale_name": "gds15",
+            "scale_score": 10,
+            "scale_level": "moderate",
+            "focus_topic": "interest",
+            "focus_label": "兴趣与愉悦感",
+        }
+        first = agent.chat(
+            [{"role": "user", "text": "可以"}],
+            context,
+            session_id=session,
+        )
+        second = agent.chat(
+            [
+                {"role": "user", "text": "可以"},
+                {"role": "assistant", "text": first},
+                {"role": "user", "text": "睡觉睡不够"},
+            ],
+            context,
+            session_id=session,
+        )
+        snapshot = agent.snapshot(context, session_id=session)
+
+        self.assertIn("睡不够", second)
+        self.assertIn("夜醒", second)
+        self.assertNotIn("以前喜欢的事", second)
+        self.assertNotIn("感到有些失落", second)
+        self.assertEqual(snapshot["topic"], "sleep")
+        self.assertIn("睡眠差", snapshot["risk_cues"])
+        self.assertEqual(second.count("？"), 1)
+
     def test_correction_removes_stale_diet_interpretation(self):
         agent = AgentAdapter(api_key=None)
         session = "scenario-correction"

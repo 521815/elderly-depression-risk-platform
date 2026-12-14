@@ -1791,6 +1791,39 @@
           }
         }
       ]
+    },
+    {
+      "id": "switch_interest_sleep_short_01",
+      "category": "short_correction_switch",
+      "description": "兴趣追问后用户明确回答睡不够",
+      "context": {
+        "age": 74,
+        "gender": "female",
+        "comorbidity_count": 2,
+        "scale_name": "gds15",
+        "scale_score": 10,
+        "scale_level": "moderate",
+        "focus_topic": "interest",
+        "focus_label": "兴趣与愉悦感"
+      },
+      "steps": [
+        {
+          "text": "可以",
+          "expect": {
+            "topic_in": ["interest"]
+          }
+        },
+        {
+          "text": "睡觉睡不够",
+          "expect": {
+            "topic_in": ["sleep"],
+            "cues_include": ["睡眠差"],
+            "must_include_any": ["睡不够", "夜醒", "睡眠时间", "不解乏"],
+            "forbid_any": ["以前喜欢的事", "感到有些失落"],
+            "max_questions": 1
+          }
+        }
+      ]
     }
   ]
 }
