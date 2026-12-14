@@ -93,6 +93,17 @@ class DialogueScenarioTests(unittest.TestCase):
         self.assertNotIn("感到有些失落", second)
         self.assertEqual(snapshot["topic"], "sleep")
         self.assertIn("睡眠差", snapshot["risk_cues"])
+        self.assertEqual(
+            snapshot["topic_decision"]["selected_topic"],
+            "sleep",
+        )
+        self.assertEqual(
+            snapshot["topic_decision"]["source"],
+            "explicit_topic",
+        )
+        self.assertTrue(
+            snapshot["topic_decision"]["should_clear_pending"],
+        )
         self.assertEqual(second.count("？"), 1)
 
     def test_correction_removes_stale_diet_interpretation(self):

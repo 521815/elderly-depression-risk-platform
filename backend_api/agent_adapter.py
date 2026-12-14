@@ -26,6 +26,10 @@ from elderly_depression.dialogue_understanding import (
     analyze_utterance,
 )
 from elderly_depression.negation import has_any_unnegated_keyword
+from elderly_depression.topic_decision import (
+    TopicDecision,
+    resolve_topic_decision,
+)
 
 
 SAFETY_WORDS = [
@@ -1226,6 +1230,7 @@ class InterviewState:
     clinical_alert: dict | None = None
     pending_topic: str | None = None
     pending_slot: str | None = None
+    topic_decision: dict[str, object] = field(default_factory=dict)
     last_focus_text: str = ""
     last_focus_reason: str = ""
     last_positive_context: str = ""
@@ -2502,6 +2507,8 @@ class AgentAdapter:
         self._extract_facts(state, text)
         self._update_memory_summary(state, messages)
         state.turn_count += 1
+        topic_decision = self._resolve_turn_topic(state, text, analysis)
+        self._apply_turn_topic(state, topic_decision)
         third_party_context = text
         if state.last_route == "third_party_safety":
             third_party_context = f"{state.previous_focus_text}\n{text}"
@@ -3171,12 +3178,126 @@ class AgentAdapter:
             )
         return acknowledgement
 
+    def _resolve_turn_topic(
+        self,
+        state: InterviewState,
+        text: str,
+        analysis: UtteranceAnalysis,
+    ) -> TopicDecision:
+        focus = analysis.focus_text or text
+        compact = re.sub(r"\s+", "", focus)
+        professional = self._professional_keyword_intent(focus)
+        professional_topic = PROFESSIONAL_PARENT_TOPICS.get(professional, "")
+        mentioned = self._mentioned_topics(focus)
+        short_answer = _short_answer_polarity(focus) is not None
+        elliptical = (
+            len(compact) <= 8
+            or bool(_parse_clock_times(focus))
+            or bool(re.fullmatch(r"[0-9零一二两三四五六七八九十百]+", compact))
+        )
+        pending_locked = bool(
+            state.pending_slot
+            and (
+                state.pending_slot.startswith("clinical_mood_")
+                or state.pending_slot
+                in {
+                    "safety_followup",
+                    "clinical_red_flag",
+                    "help_triage",
+                    "support_preference",
+                    "alliance_repair",
+                    "acute_illness_sleep",
+                    "general_medical_followup",
+                }
+            )
+        )
+        correction = analysis.is_correction or any(
+            phrase in compact for phrase in EXPLICIT_CORRECTION_PHRASES
+        )
+        followup_detail_for_pending = bool(
+            not professional_topic
+            and not correction
+            and (
+                (
+                    state.pending_topic
+                    in {"mood", "negative_cognition", "interest"}
+                    and (
+                        any(
+                            marker in compact
+                            for marker in [
+                                "影响",
+                                "一个多月",
+                                "两周",
+                                "持续",
+                                "都受",
+                                "日常",
+                                "家务",
+                                "出门",
+                                "做事",
+                            ]
+                        )
+                        or (
+                            "吃饭" in compact
+                            and any(
+                                marker in compact
+                                for marker in ["睡觉", "睡眠", "睡不好"]
+                            )
+                        )
+                    )
+                )
+                or (
+                    state.pending_slot == "help_triage"
+                    and any(
+                        marker in compact
+                        for marker in ["情绪", "身体", "生活问题", "自身安全", "急症"]
+                    )
+                )
+            )
+        )
+        safety = self._contains_safety(text) or bool(
+            _third_party_risk_relation(text)
+        )
+        return resolve_topic_decision(
+            current_topic=state.current_topic,
+            pending_topic=state.pending_topic,
+            current_turn_topics=mentioned,
+            professional_topic=professional_topic,
+            is_safety=safety,
+            is_correction=correction,
+            is_short_answer=short_answer,
+            is_elliptical=elliptical,
+            pending_locked=pending_locked,
+            followup_detail_for_pending=followup_detail_for_pending,
+        )
+
+    @staticmethod
+    def _apply_turn_topic(
+        state: InterviewState,
+        decision: TopicDecision,
+    ) -> None:
+        state.topic_decision = decision.as_dict()
+        if decision.should_clear_pending:
+            state.pending_slot = None
+            state.pending_topic = None
+        if (
+            decision.explicit_current_turn
+            and decision.selected_topic in VALID_TOPIC_KEYS
+        ):
+            state.current_topic = decision.selected_topic
+
     @staticmethod
     def _clear_stale_topic_slot(
         state: InterviewState,
         analysis: UtteranceAnalysis,
     ) -> None:
         if not state.pending_topic:
+            return
+        decision = state.topic_decision
+        if decision.get("should_clear_pending"):
+            state.pending_slot = None
+            state.pending_topic = None
+            return
+        if decision.get("inherits_pending"):
             return
         focus = analysis.focus_text or analysis.text
         compact = re.sub(r"\s+", "", focus)
@@ -6215,6 +6336,7 @@ class AgentAdapter:
             "scale_evidence": scale_evidence,
             "focus": state.last_focus_text,
             "focus_reason": state.last_focus_reason,
+            "topic_decision": dict(state.topic_decision),
             "positive_context": state.last_positive_context,
             "addressed_issues": sorted(state.addressed_issues),
             "suggested_topics": sorted(state.suggested_topics),
@@ -7481,6 +7603,14 @@ AGENT_CONTRACT = {
         "agent": "string",
         "mode": "string",
         "topic": "string",
+        "topic_decision": {
+            "selected_topic": "string",
+            "source": "safety | correction | professional_intent | explicit_topic | pending_slot | current_topic",
+            "reason": "string",
+            "explicit_current_turn": "boolean",
+            "inherits_pending": "boolean",
+            "should_clear_pending": "boolean",
+        },
         "risk_cues": ["string"],
         "cue_confidence": {"风险线索": "0.0-1.0"},
         "covered_topics": ["string"],
